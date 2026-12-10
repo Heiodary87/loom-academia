@@ -1,5 +1,6 @@
 {
   "name": "Loom Academia",
   "description": "Loom Academia workspace imported from Heiodary87/loom-academia.",
-  "requestFramePermissions": []
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

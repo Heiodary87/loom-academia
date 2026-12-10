@@ -1,0 +1,10 @@
+rules_version = '2';
+
+service firebase.storage {
+  match /b/{bucket}/o {
+    // Deny all direct client access; all uploads and reads flow via server-issued signed URLs or authorized proxy streams.
+    match /{allPaths=**} {
+      allow read, write: if false;
+    }
+  }
+}

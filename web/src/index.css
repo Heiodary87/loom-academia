@@ -1,0 +1,98 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-paper: #FAF7F0;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F3EFE4;
+  --ink: #1B1F2A;
+  --ink-muted: #5B6270;
+  --navy: #14284B;
+  --navy-hover: #1C3766;
+  --gold: #B08D3C;
+  --gold-soft: rgba(176, 141, 60, 0.14);
+  --crimson: #8B1E2D;
+  --forest: #2F6B4F;
+  --amber: #B7791F;
+  --border: #E4DDCB;
+  --font-display: 'Cormorant Garamond', Georgia, serif;
+  --font-sans: 'Source Sans 3', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+
+.dark {
+  --bg-paper: #0E1626;
+  --bg-surface: #152038;
+  --bg-subtle: #1B2947;
+  --ink: #EDE6D6;
+  --ink-muted: #A6B0C3;
+  --navy: #1D3766;
+  --navy-hover: #264882;
+  --gold: #D4B062;
+  --gold-soft: rgba(212, 176, 98, 0.16);
+  --crimson: #E06C75;
+  --forest: #4FA37B;
+  --amber: #E2A93B;
+  --border: #26324D;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    font-size: 16px;
+    line-height: 1.6;
+    background-color: var(--bg-paper);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  body {
+    margin: 0;
+    min-height: 100vh;
+    background-color: var(--bg-paper);
+    color: var(--ink);
+    background-image: radial-gradient(rgba(20, 40, 75, 0.035) 0.75px, transparent 0.75px);
+    background-size: 18px 18px;
+  }
+
+  .dark body {
+    background-image: radial-gradient(rgba(212, 176, 98, 0.045) 0.75px, transparent 0.75px);
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+    font-weight: 600;
+    letter-spacing: -0.015em;
+  }
+
+  .font-mono-num {
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.small-caps-label {
+  font-size: 0.75rem;
+  letter-spacing: 0.09em;
+  font-variant: small-caps;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.gold-rule {
+  height: 1px;
+  background: linear-gradient(90deg, transparent, var(--gold), transparent);
+  opacity: 0.55;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,353 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User account profile, role, status, and Kenya DPA consent record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "email": { "type": "string", "format": "email", "maxLength": 254 },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["superadmin", "admin", "reviewer", "student"] },
+        "status": { "type": "string", "enum": ["active", "suspended"] },
+        "regNumber": { "type": "string", "maxLength": 64 },
+        "yearOfStudy": { "type": "string", "maxLength": 32 },
+        "assignedCourseIds": { "type": "array" },
+        "consent": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" },
+        "lastLoginAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "displayName", "role", "status", "consent", "createdAt", "updatedAt"]
+    },
+    "Course": {
+      "title": "Course",
+      "description": "Academic course configuration, enrollment mode, and rights confirmation.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "code": { "type": "string", "maxLength": 32 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "enrolmentMode": { "type": "string", "enum": ["invite", "code", "open"] },
+        "enrolmentCode": { "type": "string", "maxLength": 32 },
+        "rightsConfirmed": { "type": "boolean" },
+        "formatDefaults": { "type": "object" },
+        "confusableTerms": { "type": "array" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "status", "enrolmentMode", "rightsConfirmed", "createdBy", "createdAt", "updatedAt"]
+    },
+    "TaxonomyNode": {
+      "title": "TaxonomyNode",
+      "description": "Materialized-path academic taxonomy node inside a course.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "parentId": { "type": "string", "maxLength": 128 },
+        "path": { "type": "array" },
+        "depth": { "type": "integer" },
+        "order": { "type": "integer" },
+        "label": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "questionCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "path", "depth", "order", "status", "questionCount", "createdAt", "updatedAt"]
+    },
+    "Enrollment": {
+      "title": "Enrollment",
+      "description": "Per-course student enrollment record.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "cohortId": { "type": "string", "maxLength": 128 },
+        "status": { "type": "string", "enum": ["active", "revoked"] },
+        "grantedBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "uid", "status", "grantedBy", "createdAt"]
+    },
+    "ImageAsset": {
+      "title": "ImageAsset",
+      "description": "Repository image metadata, processed variants, hashes, rights register, and reference count.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "originalPath": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "variants": { "type": "object" },
+        "width": { "type": "integer" },
+        "height": { "type": "integer" },
+        "bytes": { "type": "integer" },
+        "mime": { "type": "string", "maxLength": 64 },
+        "sha256": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "phash": { "type": "string", "maxLength": 64 },
+        "source": { "type": "object" },
+        "rights": { "type": "object" },
+        "refCount": { "type": "integer" },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "originalPath", "variants", "width", "height", "bytes", "mime", "sha256", "rights", "refCount", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Question": {
+      "title": "Question",
+      "description": "Question bank item with lifecycle status and version pointers.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nodeIds": { "type": "array" },
+        "format": { "type": "string", "maxLength": 32 },
+        "currentVersion": { "type": "integer" },
+        "publishedVersion": { "type": "integer" },
+        "status": { "type": "string", "enum": ["draft", "processing", "awaiting_verification", "approved", "published", "archived"] },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "tags": { "type": "array" },
+        "stemPreview": { "type": "string", "maxLength": 300 },
+        "source": { "type": "object" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "nodeIds", "format", "currentVersion", "status", "tags", "createdBy", "createdAt", "updatedAt"]
+    },
+    "QuestionVersion": {
+      "title": "QuestionVersion",
+      "description": "Immutable version snapshot of a question's stem, images, annotations, parts, and explanation.",
+      "type": "object",
+      "properties": {
+        "version": { "type": "integer" },
+        "stem": { "type": "string", "maxLength": 4000 },
+        "imageIds": { "type": "array" },
+        "annotations": { "type": "array" },
+        "parts": { "type": "array" },
+        "explanation": { "type": "string", "maxLength": 6000 },
+        "changeNote": { "type": "string", "maxLength": 500 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["version", "imageIds", "annotations", "parts", "explanation", "changeNote", "createdBy", "createdAt"]
+    },
+    "AnswerKey": {
+      "title": "AnswerKey",
+      "description": "Accepted answers and marking metadata per question version, restricted from students.",
+      "type": "object",
+      "properties": {
+        "questionId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "integer" },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "parts": { "type": "object" },
+        "markingVersion": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["questionId", "version", "courseId", "parts", "markingVersion", "updatedAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Append-only audit trail of privileged actions.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "actorEmail": { "type": "string", "maxLength": 254 },
+        "actorRole": { "type": "string", "enum": ["superadmin", "admin", "reviewer", "student"] },
+        "action": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "targetType": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "targetId": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "before": { "type": "object" },
+        "after": { "type": "object" },
+        "at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["actorUid", "actorRole", "action", "targetType", "targetId", "at"]
+    },
+    "ImportBatch": {
+      "title": "ImportBatch",
+      "description": "Uploaded document ingestion batch, progress checkpoints, cost estimate, and per-page extraction summaries.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "filename": { "type": "string", "minLength": 1, "maxLength": 255 },
+        "companionFilename": { "type": "string", "maxLength": 255 },
+        "sourceType": { "type": "string", "enum": ["pdf", "docx", "pptx", "csv_zip"] },
+        "bytes": { "type": "integer" },
+        "sha256": { "type": "string", "minLength": 64, "maxLength": 64 },
+        "status": { "type": "string", "enum": ["uploaded", "validating", "parsing", "extracting", "ready_for_review", "completed", "failed"] },
+        "currentStep": { "type": "string", "maxLength": 160 },
+        "totalUnits": { "type": "integer" },
+        "processedUnits": { "type": "integer" },
+        "extractedCount": { "type": "integer" },
+        "clarificationCount": { "type": "integer" },
+        "approvedCount": { "type": "integer" },
+        "rejectedCount": { "type": "integer" },
+        "costEstimate": { "type": "object" },
+        "perPageResults": { "type": "array" },
+        "pageImageIds": { "type": "array" },
+        "extractedImageIds": { "type": "array" },
+        "errorMessage": { "type": "string", "maxLength": 1000 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "filename", "sourceType", "bytes", "sha256", "status", "currentStep", "totalUnits", "processedUnits", "extractedCount", "clarificationCount", "approvedCount", "rejectedCount", "costEstimate", "perPageResults", "pageImageIds", "extractedImageIds", "createdBy", "createdAt", "updatedAt"]
+    },
+    "ImportItem": {
+      "title": "ImportItem",
+      "description": "Extracted question candidate queued for three-pane human verification and clarification.",
+      "type": "object",
+      "properties": {
+        "importId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "page": { "type": "integer" },
+        "originalNumber": { "type": "string", "maxLength": 64 },
+        "sourceSection": { "type": "string", "maxLength": 200 },
+        "stem": { "type": "string", "maxLength": 4000 },
+        "parts": { "type": "array" },
+        "explanation": { "type": "string", "maxLength": 6000 },
+        "difficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "tags": { "type": "array" },
+        "taxonomyPathSuggestion": { "type": "array" },
+        "suggestedNodeIds": { "type": "array" },
+        "imageIds": { "type": "array" },
+        "candidateImageIds": { "type": "array" },
+        "pageImageId": { "type": "string", "maxLength": 128 },
+        "annotations": { "type": "array" },
+        "associationConfidence": { "type": "string", "enum": ["high", "medium", "low"] },
+        "needsClarification": { "type": "boolean" },
+        "clarificationQuestion": { "type": "string", "maxLength": 500 },
+        "uncertainReasons": { "type": "array" },
+        "validationFlags": { "type": "array" },
+        "duplicateMatches": { "type": "array" },
+        "hasUnconfirmedAiAnswers": { "type": "boolean" },
+        "status": { "type": "string", "enum": ["pending_review", "needs_clarification", "approved", "rejected"] },
+        "createdQuestionId": { "type": "string", "maxLength": 128 },
+        "reviewedBy": { "type": "string", "maxLength": 128 },
+        "reviewedAt": { "type": "string", "format": "date-time" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["importId", "courseId", "page", "stem", "parts", "explanation", "tags", "taxonomyPathSuggestion", "suggestedNodeIds", "imageIds", "candidateImageIds", "annotations", "associationConfidence", "needsClarification", "uncertainReasons", "validationFlags", "duplicateMatches", "hasUnconfirmedAiAnswers", "status", "createdAt", "updatedAt"]
+    },
+    "ImportRule": {
+      "title": "ImportRule",
+      "description": "Course-scoped mapping rule remembered from verification decisions.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "keywordPattern": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "targetNodeIds": { "type": "array" },
+        "defaultDifficulty": { "type": "string", "enum": ["easy", "medium", "hard"] },
+        "defaultTags": { "type": "array" },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "name", "keywordPattern", "targetNodeIds", "defaultTags", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Cohort": {
+      "title": "Cohort",
+      "description": "Course cohort / intake group for organizing student enrolments and assessment scheduling.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "academicYear": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["active", "archived"] },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "name", "status", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Assessment": {
+      "title": "Assessment",
+      "description": "Timed spot-test assessment template, question selection, cohort targeting, and schedule configuration.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 2, "maxLength": 160 },
+        "description": { "type": "string", "maxLength": 2000 },
+        "templateId": { "type": "string", "enum": ["standard_anatomy_spot", "quick_formative_spot", "custom"] },
+        "status": { "type": "string", "enum": ["draft", "published", "closed", "archived"] },
+        "selectionMode": { "type": "string", "enum": ["fixed", "rule_based"] },
+        "questionIds": { "type": "array" },
+        "rulePool": { "type": "object" },
+        "questionCount": { "type": "integer" },
+        "totalMarks": { "type": "integer" },
+        "cohortIds": { "type": "array" },
+        "openAt": { "type": "string", "maxLength": 64 },
+        "closeAt": { "type": "string", "maxLength": 64 },
+        "config": { "type": "object" },
+        "publishedAt": { "type": "string", "format": "date-time" },
+        "publishedBy": { "type": "string", "maxLength": 128 },
+        "createdBy": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "title", "description", "templateId", "status", "selectionMode", "questionIds", "questionCount", "totalMarks", "cohortIds", "config", "createdBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "User profiles, role assignments, and consent records."
+    },
+    "/courses/{courseId}": {
+      "schema": { "$ref": "#/entities/Course" },
+      "description": "Courses and format defaults."
+    },
+    "/courses/{courseId}/nodes/{nodeId}": {
+      "schema": { "$ref": "#/entities/TaxonomyNode" },
+      "description": "Hierarchical taxonomy nodes per course."
+    },
+    "/enrollments/{enrollmentId}": {
+      "schema": { "$ref": "#/entities/Enrollment" },
+      "description": "Course enrollment records."
+    },
+    "/images/{imageId}": {
+      "schema": { "$ref": "#/entities/ImageAsset" },
+      "description": "Image repository metadata, variants, rights, and refCount."
+    },
+    "/questions/{questionId}": {
+      "schema": { "$ref": "#/entities/Question" },
+      "description": "Question bank master records and lifecycle statuses."
+    },
+    "/questions/{questionId}/versions/{version}": {
+      "schema": { "$ref": "#/entities/QuestionVersion" },
+      "description": "Immutable question version snapshots."
+    },
+    "/answerKeys/{keyId}": {
+      "schema": { "$ref": "#/entities/AnswerKey" },
+      "description": "Admin/reviewer-only answer keys for each question version."
+    },
+    "/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only audit trail."
+    },
+    "/imports/{importId}": {
+      "schema": { "$ref": "#/entities/ImportBatch" },
+      "description": "Document ingestion jobs, progress checkpoints, cost estimates, and per-page extraction summaries."
+    },
+    "/imports/{importId}/items/{itemId}": {
+      "schema": { "$ref": "#/entities/ImportItem" },
+      "description": "Extracted question candidates pending verification and clarification."
+    },
+    "/courses/{courseId}/importRules/{ruleId}": {
+      "schema": { "$ref": "#/entities/ImportRule" },
+      "description": "Course-scoped verification mapping memory rules."
+    },
+    "/cohorts/{cohortId}": {
+      "schema": { "$ref": "#/entities/Cohort" },
+      "description": "Course student cohorts and academic intake groups."
+    },
+    "/assessments/{assessmentId}": {
+      "schema": { "$ref": "#/entities/Assessment" },
+      "description": "Spot test assessments, scheduling windows, templates, and question assignments."
+    }
+  }
+}
