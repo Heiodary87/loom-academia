@@ -14,27 +14,33 @@ const EMULATOR_HOST = process.env.FIRESTORE_EMULATOR_HOST;
 const describeIfEmulator = EMULATOR_HOST ? describe : describe.skip;
 
 describeIfEmulator('Firestore Security Rules — Dirty Dozen & Positive Matrix', () => {
-  let testEnv: RulesTestEnvironment;
+  let testEnv: RulesTestEnvironment | undefined;
 
   beforeAll(async () => {
-    const [host, portStr] = EMULATOR_HOST!.split(':');
+    const raw = (EMULATOR_HOST || '127.0.0.1:8080').trim();
+    const lastColon = raw.lastIndexOf(':');
+    const rawHost = lastColon > 0 ? raw.slice(0, lastColon) : raw;
+    const portStr = lastColon > 0 ? raw.slice(lastColon + 1) : '8080';
+    const host = rawHost === 'localhost' || rawHost === '::1' || rawHost === '[::1]' ? '127.0.0.1' : rawHost.replace(/^\[|\]$/g, '');
     testEnv = await initializeTestEnvironment({
       projectId: PROJECT_ID,
       firestore: {
         host,
-        port: Number(portStr),
+        port: Number(portStr) || 8080,
         rules: readFileSync('firestore.rules', 'utf8'),
       },
     });
-  });
+  }, 60_000);
 
   afterAll(async () => {
-    await testEnv.cleanup();
+    if (testEnv) {
+      await testEnv.cleanup();
+    }
   });
 
   beforeEach(async () => {
-    await testEnv.clearFirestore();
-    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+    await testEnv!.clearFirestore();
+    await testEnv!.withSecurityRulesDisabled(async (ctx) => {
       const db = ctx.firestore();
       const now = new Date();
       await setDoc(doc(db, 'users', 'admin1'), {
@@ -214,7 +220,7 @@ describeIfEmulator('Firestore Security Rules — Dirty Dozen & Positive Matrix',
         updatedAt: now,
       });
     });
-  });
+  }, 30_000);
 
   it('1. Rejects self-admin signup by regular user', async () => {
     const db = testEnv.authenticatedContext('rogue1', { email: 'rogue@example.com', email_verified: true }).firestore();
