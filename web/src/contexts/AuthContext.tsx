@@ -12,7 +12,6 @@ import {
   type User,
 } from 'firebase/auth';
 import { auth, googleProvider } from '@/lib/firebase';
-import { bootstrapUserProfile } from '@/lib/dataService';
 import type { UserProfile } from '@shared/types';
 
 interface AuthContextValue {
@@ -54,6 +53,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setLoadingProfile(true);
       setProfileError(null);
       try {
+        const { bootstrapUserProfile } = await import('@/lib/dataService');
         const p = await bootstrapUserProfile({
           uid: user.uid,
           email: user.email ?? '',
