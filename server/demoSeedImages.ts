@@ -245,12 +245,21 @@ export const DEMO_ATLAS_PLATES: DemoAtlasPlateSpec[] = [
   },
 ];
 
+function escapeXml(raw: string): string {
+  return raw
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
 function buildPlateSvg(spec: DemoAtlasPlateSpec): string {
   return `
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900">
   <rect width="1200" height="900" fill="#FAF7F0"/>
   <rect x="24" y="24" width="1152" height="852" fill="none" stroke="#D8CEBC" stroke-width="3"/>
-  <text x="56" y="74" font-family="Georgia, serif" font-size="28" font-weight="700" fill="#14284B">${spec.title}</text>
+  <text x="56" y="74" font-family="Georgia, serif" font-size="28" font-weight="700" fill="#14284B">${escapeXml(spec.title)}</text>
   <line x1="56" y1="94" x2="1144" y2="94" stroke="#B08D3C" stroke-width="2" opacity="0.6"/>
   ${spec.svgBody}
 </svg>`.trim();
@@ -285,3 +294,52 @@ export async function generateAndStoreDemoAtlasImages(): Promise<SeededImageDesc
   }
   return results;
 }
+
+const restoreInFlight = new Map<string, Promise<boolean>>();
+
+function findMatchingDemoPlateSpec(imgDoc: Record<string, unknown>): DemoAtlasPlateSpec | null {
+  const rights = (imgDoc.rights as Record<string, unknown> | undefined) ?? {};
+  const owner = String(rights.ownerOrSource ?? '').trim().toLowerCase();
+  if (!owner) return null;
+
+  for (const spec of DEMO_ATLAS_PLATES) {
+    if (
+      owner === spec.ownerOrSource.toLowerCase() ||
+      owner === spec.title.toLowerCase() ||
+      owner.includes(spec.title.toLowerCase()) ||
+      owner.includes(spec.ownerOrSource.toLowerCase())
+    ) {
+      return spec;
+    }
+  }
+  return null;
+}
+
+export async function restoreDemoAtlasImageIfMissing(
+  imageId: string,
+  imgDoc: Record<string, unknown> | null | undefined
+): Promise<boolean> {
+  if (!imgDoc || !/^[a-zA-Z0-9_-]{1,128}$/.test(imageId)) return false;
+  const spec = findMatchingDemoPlateSpec(imgDoc);
+  if (!spec) return false;
+
+  const existing = restoreInFlight.get(imageId);
+  if (existing) return existing;
+
+  const run = (async () => {
+    try {
+      const svg = buildPlateSvg(spec);
+      const pngBuffer = await sharp(Buffer.from(svg, 'utf8')).png().toBuffer();
+      await processAndStoreImage(pngBuffer, imageId);
+      return true;
+    } catch {
+      return false;
+    } finally {
+      restoreInFlight.delete(imageId);
+    }
+  })();
+
+  restoreInFlight.set(imageId, run);
+  return run;
+}
+

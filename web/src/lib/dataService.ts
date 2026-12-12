@@ -16,7 +16,7 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { auth, db } from './firebase';
+import { apiFetch, auth, db } from './firebase';
 import { handleFirestoreError, OperationType } from './firestoreErrors';
 import { writeAuditLog } from './audit';
 import {
@@ -31,11 +31,18 @@ import {
   type AssessmentSelectionMode,
   type AssessmentStatus,
   type AssessmentTemplateId,
+  type AttemptRecord,
+  type AttemptResultsPayload,
+  type AttemptServePayload,
   type AuditLog,
+  type Bookmark,
   type Cohort,
   type CohortStatus,
   type Course,
+  type CourseAnalyticsSnapshot,
+  type CreateDisputeInput,
   type Difficulty,
+  type Dispute,
   type Enrollment,
   type EnrolmentMode,
   type FormatDefaults,
@@ -53,7 +60,14 @@ import {
   type QuestionPart,
   type QuestionStatus,
   type QuestionVersion,
+  type ResolveDisputeInput,
+  type RevisionCheckResult,
+  type RevisionSessionStation,
   type Role,
+  type StudentProgressSummary,
+  type StudyNote,
+  type SubmitAnswerRequest,
+  type SubmitAnswerResult,
   type TaxonomyNode,
   type UserProfile,
   type UserStatus,
@@ -667,7 +681,7 @@ export async function uploadCourseImage(params: {
   const token = await getIdToken();
   const buffer = await params.file.arrayBuffer();
 
-  const res = await fetch('/api/images/upload', {
+  const res = await apiFetch('/api/images/upload', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -758,21 +772,35 @@ export async function listCourseImages(courseId: string): Promise<ImageAsset[]> 
 export async function signImageUrls(
   imageIds: string[]
 ): Promise<Record<string, { thumb: string; display: string; zoom: string }>> {
-  if (imageIds.length === 0) return {};
+  const unique = Array.from(new Set(imageIds.filter(Boolean)));
+  if (unique.length === 0) return {};
   const token = await getIdToken();
-  const res = await fetch('/api/images/sign', {
-    method: 'POST',
-    headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json',
-    },
-    body: JSON.stringify({ imageIds }),
-  });
-  if (!res.ok) return {};
-  const data = (await res.json()) as {
-    urls: Record<string, { thumb: string; display: string; zoom: string }>;
-  };
-  return data.urls ?? {};
+  const merged: Record<string, { thumb: string; display: string; zoom: string }> = {};
+
+  for (let i = 0; i < unique.length; i += 30) {
+    const chunk = unique.slice(i, i + 30);
+    try {
+      const res = await apiFetch('/api/images/sign', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ imageIds: chunk }),
+      });
+      if (!res.ok) continue;
+      const data = (await res.json()) as {
+        urls?: Record<string, { thumb: string; display: string; zoom: string }>;
+      };
+      if (data.urls) {
+        Object.assign(merged, data.urls);
+      }
+    } catch {
+      // Keep URLs from other batches even if a single chunk fails
+    }
+  }
+
+  return merged;
 }
 
 export async function updateImageRights(
@@ -826,7 +854,7 @@ export async function deleteImageSafely(imageId: string, actor: UserProfile): Pr
 
     await deleteDoc(ref);
     const token = await getIdToken();
-    await fetch(`/api/images/${encodeURIComponent(imageId)}/files`, {
+    await apiFetch(`/api/images/${encodeURIComponent(imageId)}/files`, {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${token}` },
     });
@@ -1040,6 +1068,7 @@ export async function createManualQuestion(
       targetId: questionId,
       after: { courseId: input.courseId, version: 1, status: 'draft' },
     });
+    void syncAnswerKeysToServer(input.courseId, [questionId]).catch(() => undefined);
     return questionId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `questions/${questionId}`);
@@ -1125,6 +1154,7 @@ export async function createNewQuestionVersion(
       before: { currentVersion: prevQ.currentVersion },
       after: { currentVersion: nextVersion, changeNote: input.changeNote },
     });
+    void syncAnswerKeysToServer(prevQ.courseId, [questionId]).catch(() => undefined);
     return nextVersion;
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, pathStr);
@@ -1208,7 +1238,7 @@ export async function signImportUpload(params: {
   companionBytes?: number;
 }): Promise<SignedImportUploadInfo> {
   const token = await getIdToken();
-  const res = await fetch('/api/imports/sign-upload', {
+  const res = await apiFetch('/api/imports/sign-upload', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -1238,7 +1268,7 @@ export async function uploadImportFileToSignedUrl(
 }> {
   const token = await getIdToken();
   const buffer = await file.arrayBuffer();
-  const res = await fetch(uploadUrl, {
+  const res = await apiFetch(uploadUrl, {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -1264,7 +1294,7 @@ export async function uploadImportFileToSignedUrl(
 
 export async function startImportJob(importId: string): Promise<ImportBatch> {
   const token = await getIdToken();
-  const res = await fetch(`/api/imports/${encodeURIComponent(importId)}/start`, {
+  const res = await apiFetch(`/api/imports/${encodeURIComponent(importId)}/start`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -1278,7 +1308,7 @@ export async function startImportJob(importId: string): Promise<ImportBatch> {
 
 export async function retryImportJob(importId: string): Promise<ImportBatch> {
   const token = await getIdToken();
-  const res = await fetch(`/api/imports/${encodeURIComponent(importId)}/retry`, {
+  const res = await apiFetch(`/api/imports/${encodeURIComponent(importId)}/retry`, {
     method: 'POST',
     headers: { Authorization: `Bearer ${token}` },
   });
@@ -1292,7 +1322,7 @@ export async function retryImportJob(importId: string): Promise<ImportBatch> {
 
 export async function fetchImportState(importId: string): Promise<{ batch: ImportBatch | null }> {
   const token = await getIdToken();
-  const res = await fetch(`/api/imports/${encodeURIComponent(importId)}/state`, {
+  const res = await apiFetch(`/api/imports/${encodeURIComponent(importId)}/state`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) return { batch: null };
@@ -1586,6 +1616,7 @@ export async function approveImportItemToQuestion(params: {
         publishedVersion: null,
       },
     });
+    void syncAnswerKeysToServer(item.courseId, [questionId]).catch(() => undefined);
 
     return questionId;
   } catch (error) {
@@ -1762,6 +1793,7 @@ export async function restoreQuestionVersion(
       before: { currentVersion: prevQ.currentVersion },
       after: { currentVersion: nextVersion, restoredFromVersion: targetVersion },
     });
+    void syncAnswerKeysToServer(prevQ.courseId, [questionId]).catch(() => undefined);
 
     return nextVersion;
   } catch (error) {
@@ -2366,6 +2398,7 @@ export async function transitionAssessmentStatus(
       });
 
       await batch.commit();
+      await syncAnswerKeysToServer(assessment.courseId, readiness.resolvedQuestionIds).catch(() => undefined);
     } else {
       await updateDoc(ref, {
         status: nextStatus,
@@ -2533,4 +2566,534 @@ export async function getAdminDashboardSummary(): Promise<AdminDashboardSummary>
   }
 }
 
+// --- Phase 5: Exam Vault Key Sync & Student Assessment Engine Client ---
 
+export async function syncAnswerKeysToServer(
+  courseId: string,
+  questionIds?: string[]
+): Promise<{ syncedQuestions: number; courseId: string }> {
+  const token = await getIdToken();
+  const res = await apiFetch('/api/admin/sync-answer-keys', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      courseId,
+      ...(questionIds?.length ? { questionIds: questionIds.slice(0, 200) } : {}),
+    }),
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(err.error || `Failed to sync exam marking vault (${res.status})`);
+  }
+  return (await res.json()) as { syncedQuestions: number; courseId: string };
+}
+
+export async function listPublishedCourseAssessments(courseId: string): Promise<Assessment[]> {
+  try {
+    const q = query(
+      collection(db, 'assessments'),
+      where('courseId', '==', courseId),
+      where('status', '==', 'published'),
+      limit(100)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<Assessment, 'id'>) }))
+      .sort((a, b) => toTimestampMs(b.updatedAt) - toTimestampMs(a.updatedAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'assessments');
+  }
+}
+
+export async function listMyServerAttempts(courseId?: string): Promise<AttemptRecord[]> {
+  const token = await getIdToken();
+  const qs = courseId ? `?courseId=${encodeURIComponent(courseId)}` : '';
+  const res = await apiFetch(`/api/student/attempts${qs}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    const err = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(err.error || `Failed to load attempts (${res.status})`);
+  }
+  const data = (await res.json()) as { attempts: AttemptRecord[] };
+  return data.attempts ?? [];
+}
+
+export async function startOrResumeAttempt(assessmentId: string): Promise<AttemptServePayload> {
+  const token = await getIdToken();
+  const res = await apiFetch('/api/attempts', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ assessmentId }),
+  });
+  const body = (await res.json().catch(() => ({}))) as { state?: AttemptServePayload; error?: string };
+  if (!res.ok || !body.state) {
+    throw new Error(body.error || `Unable to start assessment (${res.status})`);
+  }
+  return body.state;
+}
+
+export async function fetchAttemptState(attemptId: string): Promise<AttemptServePayload> {
+  const token = await getIdToken();
+  const res = await apiFetch(`/api/attempts/${encodeURIComponent(attemptId)}/state`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body = (await res.json().catch(() => ({}))) as { state?: AttemptServePayload; error?: string };
+  if (!res.ok || !body.state) {
+    throw new Error(body.error || `Unable to load attempt state (${res.status})`);
+  }
+  return body.state;
+}
+
+export async function submitAttemptAnswerApi(
+  attemptId: string,
+  payload: SubmitAnswerRequest
+): Promise<SubmitAnswerResult> {
+  const token = await getIdToken();
+  const res = await apiFetch(`/api/attempts/${encodeURIComponent(attemptId)}/answer`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+  const body = (await res.json().catch(() => ({}))) as Partial<SubmitAnswerResult> & { error?: string };
+  // HTTP 409 returns structured late_rejected result with updated state
+  if ((res.status === 200 || res.status === 409) && body.state) {
+    return body as SubmitAnswerResult;
+  }
+  throw new Error(body.error || `Failed to submit answer (${res.status})`);
+}
+
+export async function finishAttemptApi(attemptId: string): Promise<AttemptResultsPayload> {
+  const token = await getIdToken();
+  const res = await apiFetch(`/api/attempts/${encodeURIComponent(attemptId)}/finish`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body = (await res.json().catch(() => ({}))) as { results?: AttemptResultsPayload; error?: string };
+  if (!res.ok || !body.results) {
+    throw new Error(body.error || `Failed to finalize attempt (${res.status})`);
+  }
+  return body.results;
+}
+
+export async function fetchAttemptResults(attemptId: string): Promise<AttemptResultsPayload> {
+  const token = await getIdToken();
+  const res = await apiFetch(`/api/attempts/${encodeURIComponent(attemptId)}/results`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body = (await res.json().catch(() => ({}))) as { results?: AttemptResultsPayload; error?: string };
+  if (!res.ok || !body.results) {
+    throw new Error(body.error || `Failed to load attempt results (${res.status})`);
+  }
+  return body.results;
+}
+
+// --- Phase 6: Bookmarks, Study Notes, Revision Mode, Progress, Disputes & Analytics ---
+
+export async function listMyBookmarks(uid: string, courseId?: string): Promise<Bookmark[]> {
+  try {
+    const q = courseId
+      ? query(collection(db, 'bookmarks'), where('uid', '==', uid), where('courseId', '==', courseId), limit(200))
+      : query(collection(db, 'bookmarks'), where('uid', '==', uid), limit(200));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<Bookmark, 'id'>) }))
+      .sort((a, b) => toTimestampMs(b.updatedAt) - toTimestampMs(a.updatedAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'bookmarks');
+  }
+}
+
+export async function toggleBookmark(input: {
+  uid: string;
+  courseId: string;
+  questionId: string;
+  stemPreview?: string;
+  currentlyBookmarked: boolean;
+}): Promise<boolean> {
+  const bookmarkId = `${input.uid}_${input.questionId}`;
+  const ref = doc(db, 'bookmarks', bookmarkId);
+  try {
+    if (input.currentlyBookmarked) {
+      await deleteDoc(ref);
+      return false;
+    }
+    const existing = await getDoc(ref);
+    const trimmedPreview = input.stemPreview?.trim().slice(0, 300);
+    if (existing.exists()) {
+      await updateDoc(ref, {
+        ...(trimmedPreview ? { stemPreview: trimmedPreview } : {}),
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        uid: input.uid,
+        courseId: input.courseId,
+        questionId: input.questionId,
+        ...(trimmedPreview ? { stemPreview: trimmedPreview } : {}),
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+    return true;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `bookmarks/${bookmarkId}`);
+  }
+}
+
+export async function listMyStudyNotes(uid: string, courseId?: string): Promise<StudyNote[]> {
+  try {
+    const q = courseId
+      ? query(collection(db, 'studyNotes'), where('uid', '==', uid), where('courseId', '==', courseId), limit(200))
+      : query(collection(db, 'studyNotes'), where('uid', '==', uid), limit(200));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<StudyNote, 'id'>) }))
+      .sort((a, b) => toTimestampMs(b.updatedAt) - toTimestampMs(a.updatedAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'studyNotes');
+  }
+}
+
+export async function upsertStudyNote(input: {
+  uid: string;
+  courseId: string;
+  questionId: string;
+  text: string;
+}): Promise<void> {
+  const noteId = `${input.uid}_${input.questionId}`;
+  const ref = doc(db, 'studyNotes', noteId);
+  const text = input.text.trim().slice(0, 2000);
+  if (!text) {
+    throw new Error('Study note cannot be empty.');
+  }
+  try {
+    const existing = await getDoc(ref);
+    if (existing.exists()) {
+      await updateDoc(ref, {
+        text,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      await setDoc(ref, {
+        uid: input.uid,
+        courseId: input.courseId,
+        questionId: input.questionId,
+        text,
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, `studyNotes/${noteId}`);
+  }
+}
+
+export async function deleteStudyNote(uid: string, questionId: string): Promise<void> {
+  const noteId = `${uid}_${questionId}`;
+  try {
+    await deleteDoc(doc(db, 'studyNotes', noteId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `studyNotes/${noteId}`);
+  }
+}
+
+export async function startRevisionSession(
+  courseId: string,
+  questionIds: string[]
+): Promise<RevisionSessionStation[]> {
+  const token = await getIdToken();
+  const res = await apiFetch('/api/student/revision/session', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ courseId, questionIds: questionIds.slice(0, 60) }),
+  });
+  const body = (await res.json().catch(() => ({}))) as {
+    stations?: RevisionSessionStation[];
+    error?: string;
+  };
+  if (!res.ok || !body.stations) {
+    throw new Error(body.error || `Unable to start revision session (${res.status})`);
+  }
+  return body.stations;
+}
+
+export async function checkRevisionQuestion(input: {
+  courseId: string;
+  questionId: string;
+  version?: number;
+  answers: Record<string, string>;
+}): Promise<RevisionCheckResult> {
+  const token = await getIdToken();
+  const res = await apiFetch('/api/student/revision/check', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(input),
+  });
+  const body = (await res.json().catch(() => ({}))) as {
+    result?: RevisionCheckResult;
+    error?: string;
+  };
+  if (!res.ok || !body.result) {
+    throw new Error(body.error || `Unable to check answer (${res.status})`);
+  }
+  return body.result;
+}
+
+export async function fetchMyCourseProgress(courseId: string): Promise<StudentProgressSummary> {
+  const token = await getIdToken();
+  const res = await apiFetch(`/api/student/progress/${encodeURIComponent(courseId)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body = (await res.json().catch(() => ({}))) as {
+    progress?: StudentProgressSummary;
+    error?: string;
+  };
+  if (!res.ok || !body.progress) {
+    throw new Error(body.error || `Failed to load course progress (${res.status})`);
+  }
+  return body.progress;
+}
+
+export async function listAllMyStoredProgress(uid: string): Promise<StudentProgressSummary[]> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'studentProgress'), where('uid', '==', uid), limit(50))
+    );
+    return snap.docs
+      .map((d) => d.data() as StudentProgressSummary)
+      .sort((a, b) => (b.lastActivityMs ?? 0) - (a.lastActivityMs ?? 0));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'studentProgress');
+  }
+}
+
+export async function submitStudentDispute(
+  input: CreateDisputeInput
+): Promise<{ disputeId: string; status: string }> {
+  const token = await getIdToken();
+  const res = await apiFetch('/api/student/disputes', {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(input),
+  });
+  const body = (await res.json().catch(() => ({}))) as {
+    disputeId?: string;
+    status?: string;
+    error?: string;
+  };
+  if (!res.ok || !body.disputeId) {
+    throw new Error(body.error || `Failed to submit dispute (${res.status})`);
+  }
+  return { disputeId: body.disputeId, status: body.status || 'open' };
+}
+
+export async function listMyDisputes(uid: string): Promise<Dispute[]> {
+  try {
+    const snap = await getDocs(
+      query(collection(db, 'disputes'), where('studentUid', '==', uid), limit(100))
+    );
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<Dispute, 'id'>) }))
+      .sort((a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'disputes');
+  }
+}
+
+export async function listStaffDisputes(courseId?: string): Promise<Dispute[]> {
+  try {
+    const q = courseId
+      ? query(collection(db, 'disputes'), where('courseId', '==', courseId), limit(200))
+      : query(collection(db, 'disputes'), limit(200));
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => ({ id: d.id, ...(d.data() as Omit<Dispute, 'id'>) }))
+      .sort((a, b) => toTimestampMs(b.createdAt) - toTimestampMs(a.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, 'disputes');
+  }
+}
+
+export async function resolveDisputeApi(
+  disputeId: string,
+  payload: ResolveDisputeInput
+): Promise<{
+  status: string;
+  disputeId: string;
+  rescoreSummary?: {
+    affectedAttempts: number;
+    changedAttempts: number;
+    addedAcceptedTerm?: string;
+    partKey?: string;
+  };
+}> {
+  const token = await getIdToken();
+  const res = await apiFetch(`/api/admin/disputes/${encodeURIComponent(disputeId)}/resolve`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+  const body = (await res.json().catch(() => ({}))) as {
+    status?: string;
+    disputeId?: string;
+    rescoreSummary?: {
+      affectedAttempts: number;
+      changedAttempts: number;
+      addedAcceptedTerm?: string;
+      partKey?: string;
+    };
+    error?: string;
+  };
+  if (!res.ok || !body.status) {
+    throw new Error(body.error || `Failed to resolve dispute (${res.status})`);
+  }
+  return {
+    status: body.status,
+    disputeId: body.disputeId || disputeId,
+    rescoreSummary: body.rescoreSummary,
+  };
+}
+
+export interface AnalyticsParityReport {
+  exactMatch: boolean;
+  diffs: string[];
+  hasCachedSnapshot: boolean;
+}
+
+export interface AdminCourseAnalyticsPayload {
+  snapshot: CourseAnalyticsSnapshot;
+  cachedAtMs: number | null;
+  parity: AnalyticsParityReport;
+  attempts: AttemptRecord[];
+}
+
+export async function fetchAdminCourseAnalytics(
+  courseId: string
+): Promise<AdminCourseAnalyticsPayload> {
+  const token = await getIdToken();
+  const res = await apiFetch(`/api/admin/analytics/${encodeURIComponent(courseId)}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body = (await res.json().catch(() => ({}))) as Partial<AdminCourseAnalyticsPayload> & {
+    error?: string;
+  };
+  if (!res.ok || !body.snapshot || !body.parity) {
+    throw new Error(body.error || `Failed to load course analytics (${res.status})`);
+  }
+  return {
+    snapshot: body.snapshot,
+    cachedAtMs: body.cachedAtMs ?? null,
+    parity: body.parity,
+    attempts: body.attempts ?? [],
+  };
+}
+
+export async function recomputeCourseAnalyticsApi(
+  courseId: string
+): Promise<{ snapshot: CourseAnalyticsSnapshot; parity: AnalyticsParityReport }> {
+  const token = await getIdToken();
+  const res = await apiFetch(`/api/admin/analytics/${encodeURIComponent(courseId)}/recompute`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body = (await res.json().catch(() => ({}))) as {
+    snapshot?: CourseAnalyticsSnapshot;
+    parity?: AnalyticsParityReport;
+    error?: string;
+  };
+  if (!res.ok || !body.snapshot || !body.parity) {
+    throw new Error(body.error || `Failed to recompute analytics (${res.status})`);
+  }
+  return { snapshot: body.snapshot, parity: body.parity };
+}
+
+export async function seedAnalyticsDemoApi(courseId: string): Promise<{
+  seededAttempts: number;
+  seededDisputes: number;
+  snapshot: CourseAnalyticsSnapshot;
+  parity: AnalyticsParityReport;
+}> {
+  const token = await getIdToken();
+  const res = await apiFetch(`/api/admin/analytics/${encodeURIComponent(courseId)}/seed-demo`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  const body = (await res.json().catch(() => ({}))) as {
+    seededAttempts?: number;
+    seededDisputes?: number;
+    snapshot?: CourseAnalyticsSnapshot;
+    parity?: AnalyticsParityReport;
+    error?: string;
+  };
+  if (!res.ok || !body.snapshot || !body.parity) {
+    throw new Error(body.error || `Failed to seed analytics demo (${res.status})`);
+  }
+  return {
+    seededAttempts: body.seededAttempts ?? 0,
+    seededDisputes: body.seededDisputes ?? 0,
+    snapshot: body.snapshot,
+    parity: body.parity,
+  };
+}
+
+async function triggerAuthenticatedBlobDownload(url: string, fallbackFilename: string): Promise<void> {
+  const token = await getIdToken();
+  const res = await apiFetch(url, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error || `Download failed (${res.status})`);
+  }
+  const blob = await res.blob();
+  const disposition = res.headers.get('content-disposition') ?? '';
+  const match = disposition.match(/filename="([^"]+)"/);
+  const filename = match?.[1] || fallbackFilename;
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
+export async function downloadAnalyticsCsv(
+  courseId: string,
+  type: 'attempts' | 'items'
+): Promise<void> {
+  await triggerAuthenticatedBlobDownload(
+    `/api/admin/analytics/${encodeURIComponent(courseId)}/export.csv?type=${type}`,
+    `loom-${courseId}-${type}.csv`
+  );
+}
+
+export async function downloadAnalyticsPdf(courseId: string): Promise<void> {
+  await triggerAuthenticatedBlobDownload(
+    `/api/admin/analytics/${encodeURIComponent(courseId)}/export.pdf`,
+    `loom-${courseId}-analytics.pdf`
+  );
+}

@@ -1,21 +1,44 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
-import { ArrowLeft, BookOpen, Eye, FolderTree, Lock } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  ArrowLeft,
+  Bookmark as BookmarkIcon,
+  BookOpen,
+  ClipboardCheck,
+  Clock,
+  Eye,
+  Flag,
+  FolderTree,
+  Lock,
+  Play,
+  RotateCw,
+  TrendingUp,
+} from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import {
   getPublishedVersionForStudent,
   listCourses,
+  listMyBookmarks,
   listMyEnrollments,
+  listMyServerAttempts,
+  listMyStudyNotes,
+  listPublishedCourseAssessments,
   listPublishedQuestionsForCourse,
   listTaxonomyNodes,
   signImageUrls,
+  startOrResumeAttempt,
+  toggleBookmark,
+  upsertStudyNote,
 } from '@/lib/dataService';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Modal } from '@/components/ui/Modal';
 import { EmptyState } from '@/components/ui/EmptyState';
 import { ImageViewer } from '@/components/ui/ImageViewer';
+import { Textarea } from '@/components/ui/Input';
+import { useToast } from '@/components/ui/Toast';
+import { DisputeModal, type DisputeDraftTarget } from '@/components/student/DisputeModal';
 import type { Question, QuestionVersion, TaxonomyNode } from '@shared/types';
 
 function sortHierarchy(nodes: TaxonomyNode[]): TaxonomyNode[] {
@@ -42,6 +65,9 @@ function sortHierarchy(nodes: TaxonomyNode[]): TaxonomyNode[] {
 export function StudentCourseDetailPage() {
   const { courseId = '' } = useParams();
   const { profile } = useAuth();
+  const { pushToast } = useToast();
+  const navigate = useNavigate();
+  const qc = useQueryClient();
 
   const [selectedNodeId, setSelectedNodeId] = useState<string>('all');
   const [inspectQuestion, setInspectQuestion] = useState<Question | null>(null);
@@ -49,6 +75,8 @@ export function StudentCourseDetailPage() {
   const [activeImageIdx, setActiveImageIdx] = useState(0);
   const [signedUrls, setSignedUrls] = useState<Record<string, { thumb: string; display: string; zoom: string }>>({});
   const [loadingSpecimen, setLoadingSpecimen] = useState(false);
+  const [noteDraft, setNoteDraft] = useState('');
+  const [disputeTarget, setDisputeTarget] = useState<DisputeDraftTarget | null>(null);
 
   const coursesQuery = useQuery({
     queryKey: ['student-courses'],
@@ -61,11 +89,19 @@ export function StudentCourseDetailPage() {
     enabled: Boolean(profile?.uid),
   });
 
+  const myEnrollment = useMemo(
+    () => (enrollmentsQuery.data ?? []).find((e) => e.courseId === courseId && e.status === 'active') ?? null,
+    [enrollmentsQuery.data, courseId]
+  );
+
+  const isStaff =
+    profile?.role === 'superadmin' || profile?.role === 'admin' || profile?.role === 'reviewer';
+
   const isEnrolled = useMemo(() => {
     if (!profile) return false;
-    if (profile.role === 'superadmin' || profile.role === 'admin' || profile.role === 'reviewer') return true;
-    return (enrollmentsQuery.data ?? []).some((e) => e.courseId === courseId && e.status === 'active');
-  }, [profile, enrollmentsQuery.data, courseId]);
+    if (isStaff) return true;
+    return Boolean(myEnrollment);
+  }, [profile, isStaff, myEnrollment]);
 
   const nodesQuery = useQuery({
     queryKey: ['student-nodes', courseId],
@@ -77,6 +113,90 @@ export function StudentCourseDetailPage() {
     queryKey: ['student-published-questions', courseId],
     queryFn: () => listPublishedQuestionsForCourse(courseId),
     enabled: Boolean(courseId) && isEnrolled,
+  });
+
+  const assessmentsQuery = useQuery({
+    queryKey: ['student-assessments', courseId],
+    queryFn: () => listPublishedCourseAssessments(courseId),
+    enabled: Boolean(courseId) && isEnrolled,
+  });
+
+  const attemptsQuery = useQuery({
+    queryKey: ['student-attempts', courseId, profile?.uid],
+    queryFn: () => listMyServerAttempts(courseId),
+    enabled: Boolean(courseId) && isEnrolled,
+  });
+
+  const bookmarksQuery = useQuery({
+    queryKey: ['my-bookmarks', profile?.uid, courseId],
+    queryFn: () => listMyBookmarks(profile!.uid, courseId),
+    enabled: Boolean(profile?.uid) && Boolean(courseId) && isEnrolled,
+  });
+
+  const notesQuery = useQuery({
+    queryKey: ['my-notes', profile?.uid, courseId],
+    queryFn: () => listMyStudyNotes(profile!.uid, courseId),
+    enabled: Boolean(profile?.uid) && Boolean(courseId) && isEnrolled,
+  });
+
+  const bookmarkedIds = useMemo(
+    () => new Set((bookmarksQuery.data ?? []).map((b) => b.questionId)),
+    [bookmarksQuery.data]
+  );
+
+  const notesByQuestion = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const n of notesQuery.data ?? []) map.set(n.questionId, n.text);
+    return map;
+  }, [notesQuery.data]);
+
+  const toggleBookmarkMutation = useMutation({
+    mutationFn: async (q: Question) => {
+      if (!profile) throw new Error('Not signed in');
+      return toggleBookmark({
+        uid: profile.uid,
+        courseId,
+        questionId: q.id,
+        stemPreview: q.stemPreview,
+        currentlyBookmarked: bookmarkedIds.has(q.id),
+      });
+    },
+    onSuccess: async (saved) => {
+      await qc.invalidateQueries({ queryKey: ['my-bookmarks', profile?.uid, courseId] });
+      pushToast(saved ? 'Specimen bookmarked.' : 'Bookmark removed.', 'info');
+    },
+    onError: (err) => {
+      pushToast(err instanceof Error ? err.message : 'Unable to update bookmark.', 'error');
+    },
+  });
+
+  const saveNoteMutation = useMutation({
+    mutationFn: async () => {
+      if (!profile || !inspectQuestion) throw new Error('No specimen selected');
+      await upsertStudyNote({
+        uid: profile.uid,
+        courseId,
+        questionId: inspectQuestion.id,
+        text: noteDraft,
+      });
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ['my-notes', profile?.uid, courseId] });
+      pushToast('Study note saved.', 'success');
+    },
+    onError: (err) => {
+      pushToast(err instanceof Error ? err.message : 'Unable to save note.', 'error');
+    },
+  });
+
+  const startAttemptMutation = useMutation({
+    mutationFn: (assessmentId: string) => startOrResumeAttempt(assessmentId),
+    onSuccess: (state) => {
+      navigate(`/student/exams/${encodeURIComponent(state.attemptId)}`);
+    },
+    onError: (err) => {
+      pushToast(err instanceof Error ? err.message : 'Unable to start assessment.', 'error');
+    },
   });
 
   const course = useMemo(
@@ -96,8 +216,11 @@ export function StudentCourseDetailPage() {
     if (!inspectQuestion || !inspectQuestion.publishedVersion) {
       setActiveVersion(null);
       setSignedUrls({});
+      setNoteDraft('');
       return;
     }
+
+    setNoteDraft(notesByQuestion.get(inspectQuestion.id) ?? '');
 
     let cancelled = false;
     setLoadingSpecimen(true);
@@ -122,7 +245,7 @@ export function StudentCourseDetailPage() {
     return () => {
       cancelled = true;
     };
-  }, [inspectQuestion]);
+  }, [inspectQuestion, notesByQuestion]);
 
   if (coursesQuery.isLoading || enrollmentsQuery.isLoading) {
     return <Card className="p-8 text-sm text-[var(--ink-muted)]">Loading course details…</Card>;
@@ -173,17 +296,148 @@ export function StudentCourseDetailPage() {
         </Link>
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div className="space-y-1">
-            <p className="small-caps-label text-[var(--gold)]">{course.code || 'Academic Course'}</p>
+            <p className="small-caps-label text-[var(--gold-ink)]">{course.code || 'Academic Course'}</p>
             <h1 className="text-2xl sm:text-3xl text-[var(--ink)]">{course.name}</h1>
             {course.description && (
               <p className="text-sm text-[var(--ink-muted)] max-w-2xl">{course.description}</p>
             )}
           </div>
-          <div className="text-xs text-[var(--ink-muted)] font-mono-num shrink-0">
-            {publishedQuestions.length} published {publishedQuestions.length === 1 ? 'item' : 'items'}
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {publishedQuestions.length > 0 && (
+              <Link
+                to={
+                  selectedNodeId !== 'all'
+                    ? `/student/courses/${encodeURIComponent(courseId)}/revision?mode=topic&nodeId=${encodeURIComponent(selectedNodeId)}`
+                    : `/student/courses/${encodeURIComponent(courseId)}/revision`
+                }
+              >
+                <Button size="sm" className="min-h-[40px]">
+                  <Play className="w-3.5 h-3.5" />
+                  Revision Mode ({filteredQuestions.length})
+                </Button>
+              </Link>
+            )}
+            <Link to="/student/progress">
+              <Button size="sm" variant="secondary" className="min-h-[40px]">
+                <TrendingUp className="w-3.5 h-3.5" />
+                My Progress
+              </Button>
+            </Link>
           </div>
         </div>
       </div>
+
+      {/* Timed Spot Assessments Section */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-lg font-medium text-[var(--ink)] flex items-center gap-2">
+            <ClipboardCheck className="w-4 h-4 text-[var(--gold)]" strokeWidth={1.5} />
+            Timed Spot Assessments
+          </h2>
+          <span className="text-xs font-mono-num text-[var(--ink-muted)]">
+            {(assessmentsQuery.data ?? []).length} published
+          </span>
+        </div>
+
+        {assessmentsQuery.isLoading ? (
+          <Card className="p-4 text-sm text-[var(--ink-muted)]">Checking published assessments…</Card>
+        ) : (assessmentsQuery.data ?? []).length === 0 ? (
+          <Card className="p-4 text-sm text-[var(--ink-muted)]">
+            No published spot tests are open for this course yet.
+          </Card>
+        ) : (
+          <div className="space-y-3">
+            {(assessmentsQuery.data ?? []).map((asm) => {
+              const allMyAttempts = (attemptsQuery.data ?? []).filter((a) => a.assessmentId === asm.id);
+              const activeAttempt = allMyAttempts.find((a) => a.status === 'in_progress');
+              const completedAttempts = allMyAttempts.filter((a) => a.status !== 'in_progress');
+              const latestCompleted = completedAttempts[0] ?? null;
+
+              const nowMs = Date.now();
+              const openMs = asm.openAt ? Date.parse(asm.openAt) : null;
+              const closeMs = asm.closeAt ? Date.parse(asm.closeAt) : null;
+              const notOpenYet = openMs !== null && Number.isFinite(openMs) && nowMs < openMs;
+              const windowClosed = closeMs !== null && Number.isFinite(closeMs) && nowMs > closeMs;
+              const cohortBlocked =
+                !isStaff &&
+                asm.cohortIds.length > 0 &&
+                (!myEnrollment?.cohortId || !asm.cohortIds.includes(myEnrollment.cohortId));
+              const maxReached = allMyAttempts.length >= (asm.config.maxAttempts ?? 1);
+              const canStartNew = !activeAttempt && !notOpenYet && !windowClosed && !cohortBlocked && !maxReached;
+
+              return (
+                <Card key={asm.id} className="p-4 sm:p-5 space-y-3">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
+                    <div className="space-y-1 min-w-0">
+                      <p className="small-caps-label text-[var(--gold-ink)]">
+                        {asm.questionCount} stations · {asm.config.secondsPerQuestion}s/station ·{' '}
+                        {asm.totalMarks} marks
+                      </p>
+                      <h3 className="text-base sm:text-lg font-medium text-[var(--ink)]">{asm.title}</h3>
+                      {asm.description && (
+                        <p className="text-xs sm:text-sm text-[var(--ink-muted)] line-clamp-2">
+                          {asm.description}
+                        </p>
+                      )}
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-1 text-xs text-[var(--ink-muted)] font-mono-num">
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5" strokeWidth={1.5} />
+                          {asm.config.allowBackNavigation ? 'Free navigation' : 'Forward-only'}
+                        </span>
+                        <span>
+                          Attempts: {allMyAttempts.length} / {asm.config.maxAttempts}
+                        </span>
+                        {asm.closeAt && (
+                          <span>Closes {new Date(asm.closeAt).toLocaleString()}</span>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 shrink-0">
+                      {activeAttempt && (
+                        <Link to={`/student/exams/${encodeURIComponent(activeAttempt.id)}`}>
+                          <Button className="w-full sm:w-auto min-h-[44px]">
+                            <RotateCw className="w-4 h-4" />
+                            Resume Attempt
+                          </Button>
+                        </Link>
+                      )}
+                      {canStartNew && (
+                        <Button
+                          className="w-full sm:w-auto min-h-[44px]"
+                          onClick={() => startAttemptMutation.mutate(asm.id)}
+                          loading={startAttemptMutation.isPending}
+                        >
+                          <Play className="w-4 h-4" />
+                          {completedAttempts.length > 0 ? 'Start New Attempt' : 'Start Assessment'}
+                        </Button>
+                      )}
+                      {latestCompleted && (
+                        <Link to={`/student/results/${encodeURIComponent(latestCompleted.id)}`}>
+                          <Button variant="secondary" className="w-full sm:w-auto min-h-[44px]">
+                            View Results ({latestCompleted.resultSummary?.score ?? 0}/
+                            {latestCompleted.resultSummary?.maxScore ?? asm.totalMarks})
+                          </Button>
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+
+                  {(notOpenYet || windowClosed || cohortBlocked) && !activeAttempt && (
+                    <p className="text-xs text-[var(--crimson)]">
+                      {cohortBlocked
+                        ? 'Restricted to assigned student cohorts.'
+                        : notOpenYet
+                          ? `Assessment opens ${new Date(asm.openAt!).toLocaleString()}.`
+                          : 'Assessment window has closed.'}
+                    </p>
+                  )}
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Syllabus Tree */}
@@ -260,14 +514,29 @@ export function StudentCourseDetailPage() {
                       </p>
                     )}
                   </div>
-                  <Button
-                    size="sm"
-                    variant="secondary"
-                    onClick={() => setInspectQuestion(q)}
-                  >
-                    <Eye className="w-3.5 h-3.5" strokeWidth={1.5} />
-                    Inspect item
-                  </Button>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => void toggleBookmarkMutation.mutateAsync(q)}
+                      aria-label={bookmarkedIds.has(q.id) ? 'Remove bookmark' : 'Bookmark item'}
+                      className="h-9 w-9 inline-flex items-center justify-center rounded-[6px] border border-[var(--border)] text-[var(--ink-muted)] hover:border-[var(--gold)]"
+                    >
+                      <BookmarkIcon
+                        className={`w-4 h-4 ${
+                          bookmarkedIds.has(q.id) ? 'fill-[var(--gold)] text-[var(--gold)]' : ''
+                        }`}
+                        strokeWidth={1.5}
+                      />
+                    </button>
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => setInspectQuestion(q)}
+                    >
+                      <Eye className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      Inspect item
+                    </Button>
+                  </div>
                 </Card>
               ))}
             </div>
@@ -356,16 +625,86 @@ export function StudentCourseDetailPage() {
               ))}
             </div>
 
+            <div className="p-3 rounded-[6px] border border-[var(--border)] bg-[var(--bg-paper)] space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="small-caps-label text-[var(--ink)]">Private Study Note</p>
+                {inspectQuestion && (
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void toggleBookmarkMutation.mutateAsync(inspectQuestion)}
+                    >
+                      <BookmarkIcon
+                        className={`w-3.5 h-3.5 ${
+                          bookmarkedIds.has(inspectQuestion.id)
+                            ? 'fill-[var(--gold)] text-[var(--gold)]'
+                            : ''
+                        }`}
+                      />
+                      {bookmarkedIds.has(inspectQuestion.id) ? 'Bookmarked' : 'Bookmark'}
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() =>
+                        setDisputeTarget({
+                          courseId,
+                          questionId: inspectQuestion.id,
+                          version: inspectQuestion.publishedVersion ?? 1,
+                          partKey: activeVersion.parts[0]?.key,
+                          partLabel: activeVersion.parts[0]?.label,
+                          defaultKind: 'issue',
+                        })
+                      }
+                    >
+                      <Flag className="w-3.5 h-3.5" />
+                      Report Issue
+                    </Button>
+                  </div>
+                )}
+              </div>
+              <Textarea
+                rows={2}
+                value={noteDraft}
+                onChange={(e) => setNoteDraft(e.target.value)}
+                placeholder="Save a private revision reminder for this specimen…"
+                maxLength={2000}
+              />
+              <div className="flex items-center justify-between gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={!noteDraft.trim()}
+                  loading={saveNoteMutation.isPending}
+                  onClick={() => void saveNoteMutation.mutateAsync()}
+                >
+                  Save Note
+                </Button>
+                {inspectQuestion && (
+                  <Link
+                    to={`/student/courses/${encodeURIComponent(courseId)}/revision?questionId=${encodeURIComponent(inspectQuestion.id)}`}
+                    className="text-xs font-medium text-[var(--navy)] dark:text-[var(--gold)] hover:underline"
+                  >
+                    Practise in Revision Mode
+                  </Link>
+                )}
+              </div>
+            </div>
+
             <div className="p-3 rounded-[6px] border border-[var(--border)] bg-[var(--bg-subtle)] flex items-center gap-2.5 text-xs text-[var(--ink-muted)]">
               <Lock className="w-4 h-4 text-[var(--gold)] shrink-0" strokeWidth={1.5} />
               <span>
-                Answer keys and scoring rubrics are never transmitted to student clients. Timed spot-test mode is
-                unlocked in the examination engine phase.
+                Answer keys and scoring rubrics are withheld here; use Revision Mode for untimed instant checking or start a timed assessment above.
               </span>
             </div>
           </div>
         )}
       </Modal>
+
+      <DisputeModal target={disputeTarget} onClose={() => setDisputeTarget(null)} />
     </div>
   );
 }

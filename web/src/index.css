@@ -10,6 +10,7 @@
   --navy: #14284B;
   --navy-hover: #1C3766;
   --gold: #B08D3C;
+  --gold-ink: #80611C;
   --gold-soft: rgba(176, 141, 60, 0.14);
   --crimson: #8B1E2D;
   --forest: #2F6B4F;
@@ -29,6 +30,7 @@
   --navy: #1D3766;
   --navy-hover: #264882;
   --gold: #D4B062;
+  --gold-ink: #D4B062;
   --gold-soft: rgba(212, 176, 98, 0.16);
   --crimson: #E06C75;
   --forest: #4FA37B;
@@ -94,5 +96,6 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

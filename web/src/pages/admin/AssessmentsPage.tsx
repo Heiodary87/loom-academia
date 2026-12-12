@@ -27,6 +27,7 @@ import {
   listCourseQuestions,
   listCourses,
   listTaxonomyNodes,
+  syncAnswerKeysToServer,
   transitionAssessmentStatus,
   updateAssessment,
   type PreviewQuestionItem,
@@ -119,6 +120,14 @@ export function AssessmentsPage() {
     queryFn: () => listCourseCohorts(activeCourseId),
     enabled: Boolean(activeCourseId),
   });
+
+  useEffect(() => {
+    if (!activeCourseId) return;
+    const hasPublished = (assessmentsQuery.data ?? []).some((a) => a.status === 'published');
+    if (hasPublished) {
+      void syncAnswerKeysToServer(activeCourseId).catch(() => undefined);
+    }
+  }, [activeCourseId, assessmentsQuery.data]);
   const nodesQuery = useQuery({
     queryKey: ['nodes', activeCourseId],
     queryFn: () => listTaxonomyNodes(activeCourseId, true),

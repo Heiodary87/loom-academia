@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { updateOwnProfile } from '@/lib/dataService';
-import { auth } from '@/lib/firebase';
+import { apiFetch, auth } from '@/lib/firebase';
 import { Button } from '@/components/ui/Button';
 import { Card, SectionHeader } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -51,7 +51,7 @@ export function StudentProfilePage() {
     setProbing(true);
     try {
       const token = await auth.currentUser?.getIdToken();
-      const res = await fetch('/api/admin/status', {
+      const res = await apiFetch('/api/admin/status', {
         headers: token ? { Authorization: `Bearer ${token}` } : {},
       });
       const text = await res.text();

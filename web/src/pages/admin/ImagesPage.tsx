@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   CheckCircle2,
   CheckSquare,
+  ImageOff,
   ImagePlus,
   ShieldAlert,
   Square,
@@ -54,6 +55,7 @@ export function ImagesPage() {
   const [signedUrls, setSignedUrls] = useState<
     Record<string, { thumb: string; display: string; zoom: string }>
   >({});
+  const [failedThumbIds, setFailedThumbIds] = useState<Record<string, boolean>>({});
 
   const coursesQuery = useQuery({
     queryKey: ['courses'],
@@ -74,11 +76,15 @@ export function ImagesPage() {
     const ids = images.map((i) => i.id);
     if (ids.length === 0) {
       setSignedUrls({});
+      setFailedThumbIds({});
       return;
     }
     let cancelled = false;
     void signImageUrls(ids).then((urls) => {
-      if (!cancelled) setSignedUrls(urls);
+      if (!cancelled) {
+        setFailedThumbIds({});
+        setSignedUrls(urls);
+      }
     });
     return () => {
       cancelled = true;
@@ -308,11 +314,22 @@ export function ImagesPage() {
             return (
               <Card key={img.id} className={`overflow-hidden flex flex-col ${isSelected ? 'border-[var(--gold)]' : ''}`}>
                 <div className="aspect-[4/3] bg-[var(--bg-subtle)] relative overflow-hidden border-b border-[var(--border)]">
-                  {thumbUrl ? (
+                  {failedThumbIds[img.id] ? (
+                    <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 px-4 text-center">
+                      <ImageOff className="w-5 h-5 text-[var(--ink-muted)]" strokeWidth={1.5} />
+                      <span className="text-xs font-medium text-[var(--ink)]">Missing on server disk</span>
+                      <span className="text-[11px] text-[var(--ink-muted)]">
+                        Re-upload this image file to restore variants
+                      </span>
+                    </div>
+                  ) : thumbUrl ? (
                     <img
                       src={thumbUrl}
                       alt={img.rights.ownerOrSource || 'Specimen image'}
                       referrerPolicy="no-referrer"
+                      onError={() =>
+                        setFailedThumbIds((prev) => ({ ...prev, [img.id]: true }))
+                      }
                       className="w-full h-full object-contain"
                     />
                   ) : (

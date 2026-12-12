@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from './Button';
 import { Input } from './Input';
@@ -20,6 +20,8 @@ export function Modal({
   children,
   maxWidthClass = 'max-w-lg',
 }: ModalProps) {
+  const titleId = useId();
+
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
@@ -35,6 +37,7 @@ export function Modal({
     <div
       role="dialog"
       aria-modal="true"
+      aria-labelledby={titleId}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/50"
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
@@ -45,7 +48,7 @@ export function Modal({
       >
         <div className="flex items-start justify-between gap-4 pb-3 border-b border-[var(--border)]">
           <div>
-            <h2 className="text-xl text-[var(--ink)]">{title}</h2>
+            <h2 id={titleId} className="text-xl text-[var(--ink)]">{title}</h2>
             {description && <p className="text-sm text-[var(--ink-muted)] mt-1">{description}</p>}
           </div>
           <button

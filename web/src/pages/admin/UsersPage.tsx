@@ -556,10 +556,11 @@ export function UsersPage() {
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-sm font-medium text-[var(--ink)]">
+              <label htmlFor="bulk-roster-upload" className="block text-sm font-medium text-[var(--ink)]">
                 Upload CSV or TXT Roster (optional)
               </label>
               <input
+                id="bulk-roster-upload"
                 type="file"
                 accept=".csv,.txt,text/csv,text/plain"
                 onChange={(e) => void handleCsvUpload(e.target.files?.[0])}

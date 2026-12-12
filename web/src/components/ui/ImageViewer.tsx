@@ -1,5 +1,5 @@
-import React, { useCallback, useRef, useState } from 'react';
-import { Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ImageOff, Maximize2, Minimize2, RotateCcw, ZoomIn, ZoomOut } from 'lucide-react';
 import type { ImageAnnotation } from '@shared/types';
 
 interface ImageViewerProps {
@@ -27,7 +27,12 @@ export function ImageViewer({
   const [scale, setScale] = useState(1);
   const [offset, setOffset] = useState({ x: 0, y: 0 });
   const [fullscreen, setFullscreen] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const [pendingArrowStart, setPendingArrowStart] = useState<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    setLoadError(false);
+  }, [src]);
   const draggingRef = useRef<{ active: boolean; startX: number; startY: number; origX: number; origY: number }>({
     active: false,
     startX: 0,
@@ -176,13 +181,25 @@ export function ImageViewer({
         }}
       >
         <div className="relative w-full h-full flex items-center justify-center">
-          <img
-            src={src}
-            alt={alt}
-            referrerPolicy="no-referrer"
-            draggable={false}
-            className="max-w-full max-h-full w-full h-full object-contain pointer-events-none"
-          />
+          {!src || loadError ? (
+            <div className="flex flex-col items-center justify-center gap-2 p-6 text-center max-w-sm">
+              <ImageOff className="w-7 h-7 text-[var(--ink-muted)]" strokeWidth={1.5} />
+              <p className="text-xs font-medium text-[var(--ink)]">Specimen image file unavailable</p>
+              <p className="text-[11px] leading-relaxed text-[var(--ink-muted)]">
+                The image binary could not be loaded from server storage. If this was a custom upload before a workspace reset, re-upload it in the Image Repository.
+              </p>
+            </div>
+          ) : (
+            <img
+              src={src}
+              alt={alt}
+              referrerPolicy="no-referrer"
+              draggable={false}
+              onLoad={() => setLoadError(false)}
+              onError={() => setLoadError(true)}
+              className="max-w-full max-h-full w-full h-full object-contain pointer-events-none"
+            />
+          )}
           <svg
             viewBox="0 0 1000 1000"
             preserveAspectRatio="none"

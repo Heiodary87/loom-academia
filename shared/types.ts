@@ -255,8 +255,8 @@ export function normaliseAnswerText(raw: string): string {
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
     .replace(/[\u2018\u2019\u201C\u201D]/g, "'")
-    .replace(/[-/]/g, ' ')
-    .replace(/[.,;:()"']/g, ' ')
+    .replace(/[-/\u2013\u2014]/g, ' ')
+    .replace(/[.,;:!?()"']/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
     .replace(/^(the|a|an)\s+/i, '');
@@ -510,4 +510,389 @@ export interface Assessment {
   updatedAt: unknown;
 }
 
+// --- Phase 5: Student Platform, Exam Engine & Deterministic Marking ---
+
+export const ATTEMPT_STATUSES = [
+  'in_progress',
+  'submitted',
+  'timed_out_submitted',
+  'abandoned',
+] as const;
+export type AttemptStatus = (typeof ATTEMPT_STATUSES)[number];
+
+export const TIMING_STATUSES = [
+  'pending',
+  'on_time',
+  'grace',
+  'timed_out',
+  'late_rejected',
+] as const;
+export type TimingStatus = (typeof TIMING_STATUSES)[number];
+
+export interface AttemptStationOrderEntry {
+  questionId: string;
+  version: number;
+}
+
+export interface AttemptStationState {
+  index: number;
+  questionId: string;
+  version: number;
+  servedAtMs: number | null;
+  deadlineAtMs: number | null;
+  graceDeadlineAtMs: number | null;
+  submittedAtMs: number | null;
+  timingStatus: TimingStatus;
+  answers: Record<string, string>;
+  idempotencyKeys: string[];
+  lastIdempotencyKey?: string;
+}
+
+export interface AttemptPartMark {
+  partKey: string;
+  label: string;
+  prompt: string;
+  studentAnswer: string;
+  normalisedAnswer: string;
+  marksAwarded: number;
+  maxMarks: number;
+  matched: boolean;
+  matchType: 'exact' | 'fuzzy' | 'partial' | 'none' | 'timed_out' | 'confusable_rejected';
+  matchedTerms: string[];
+  acceptedTerms: string[];
+}
+
+export interface AttemptQuestionResult {
+  index: number;
+  questionId: string;
+  version: number;
+  stem?: string;
+  imageIds: string[];
+  annotations: ImageAnnotation[];
+  timingStatus: TimingStatus;
+  marksAwarded: number;
+  maxMarks: number;
+  partMarks: AttemptPartMark[];
+  explanation?: string;
+}
+
+export interface AttemptResultSummary {
+  score: number;
+  maxScore: number;
+  percentage: number;
+  onTimeCount: number;
+  graceCount: number;
+  timedOutCount: number;
+  markedAtMs: number;
+  markingVersion: number;
+}
+
+export interface AttemptRecord {
+  id: string;
+  uid: string;
+  courseId: string;
+  assessmentId: string;
+  assessmentTitle: string;
+  cohortId?: string | null;
+  attemptNumber: number;
+  status: AttemptStatus;
+  stationOrder: AttemptStationOrderEntry[];
+  currentIndex: number;
+  secondsPerQuestion: number;
+  graceMs: number;
+  allowBackNavigation: boolean;
+  showExplanationAfterClose: boolean;
+  assessmentCloseAtMs?: number | null;
+  startedAtMs: number;
+  hardCloseAtMs?: number | null;
+  finishedAtMs?: number | null;
+  stations: AttemptStationState[];
+  resultSummary?: AttemptResultSummary | null;
+  questionResults?: AttemptQuestionResult[] | null;
+  createdAtMs: number;
+  updatedAtMs: number;
+}
+
+export interface AttemptServeStation {
+  index: number;
+  questionId: string;
+  version: number;
+  stem?: string;
+  imageIds: string[];
+  signedUrls: Record<string, { thumb: string; display: string; zoom: string }>;
+  annotations: ImageAnnotation[];
+  parts: QuestionPart[];
+  servedAtMs: number | null;
+  deadlineAtMs: number | null;
+  graceDeadlineAtMs: number | null;
+  submittedAtMs: number | null;
+  timingStatus: TimingStatus;
+  answers: Record<string, string>;
+}
+
+export interface AttemptServePayload {
+  attemptId: string;
+  assessmentId: string;
+  courseId: string;
+  assessmentTitle: string;
+  attemptNumber: number;
+  status: AttemptStatus;
+  serverNowMs: number;
+  totalStations: number;
+  currentIndex: number;
+  secondsPerQuestion: number;
+  graceMs: number;
+  allowBackNavigation: boolean;
+  startedAtMs: number;
+  finishedAtMs?: number | null;
+  station: AttemptServeStation | null;
+  completedIndices: number[];
+  visitedStations: Array<{
+    index: number;
+    timingStatus: TimingStatus;
+    answers: Record<string, string>;
+  }>;
+}
+
+export const SubmitAnswerRequestSchema = z.object({
+  stationIndex: z.number().int().min(0).max(500),
+  answers: z.record(z.string().max(16), z.string().max(1000)).default({}),
+  action: z.enum(['submit_next', 'save_draft', 'navigate']).default('submit_next'),
+  targetIndex: z.number().int().min(0).max(500).optional(),
+  idempotencyKey: z.string().min(4).max(128),
+  clientTimestampMs: z.number().optional(),
+});
+export type SubmitAnswerRequest = z.infer<typeof SubmitAnswerRequestSchema>;
+
+export interface SubmitAnswerResult {
+  accepted: boolean;
+  timingStatus: TimingStatus;
+  idempotentReplay: boolean;
+  serverNowMs: number;
+  finished: boolean;
+  state: AttemptServePayload;
+  message?: string;
+}
+
+export interface AttemptResultsPayload {
+  attemptId: string;
+  assessmentId: string;
+  courseId: string;
+  assessmentTitle: string;
+  attemptNumber: number;
+  status: AttemptStatus;
+  startedAtMs: number;
+  finishedAtMs: number;
+  explanationVisible: boolean;
+  explanationHiddenReason?: string;
+  summary: AttemptResultSummary;
+  questionResults: AttemptQuestionResult[];
+  signedImageUrls: Record<string, { thumb: string; display: string; zoom: string }>;
+}
+
+// --- Phase 6: Revision, Bookmarks, Notes, Disputes, Rescoring & Analytics ---
+
+export interface Bookmark {
+  id: string;
+  uid: string;
+  courseId: string;
+  questionId: string;
+  stemPreview?: string;
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export const StudyNoteInputSchema = z.object({
+  courseId: z.string().min(1).max(128),
+  questionId: z.string().min(1).max(128),
+  text: z.string().trim().min(1, 'Note cannot be empty').max(2000),
+});
+
+export interface StudyNote {
+  id: string;
+  uid: string;
+  courseId: string;
+  questionId: string;
+  text: string;
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export const DISPUTE_KINDS = ['issue', 'answer_dispute'] as const;
+export type DisputeKind = (typeof DISPUTE_KINDS)[number];
+
+export const DISPUTE_REASONS = [
+  'alternative_term',
+  'typo_or_spelling',
+  'pin_or_image_error',
+  'ambiguous_prompt',
+  'other',
+] as const;
+export type DisputeReason = (typeof DISPUTE_REASONS)[number];
+
+export const DISPUTE_STATUSES = [
+  'open',
+  'under_review',
+  'accepted_rescore',
+  'rejected',
+] as const;
+export type DisputeStatus = (typeof DISPUTE_STATUSES)[number];
+
+export const CreateDisputeSchema = z.object({
+  courseId: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
+  questionId: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/),
+  version: z.number().int().min(1).max(1000).default(1),
+  attemptId: z.string().regex(/^[a-zA-Z0-9_-]{1,128}$/).optional(),
+  stationIndex: z.number().int().min(0).max(500).optional(),
+  partKey: z.string().trim().min(1).max(16).optional(),
+  kind: z.enum(DISPUTE_KINDS),
+  reason: z.enum(DISPUTE_REASONS),
+  studentAnswer: z.string().trim().max(300).optional(),
+  proposedTerm: z.string().trim().max(300).optional(),
+  explanation: z.string().trim().min(5, 'Please explain the issue or dispute clearly').max(2000),
+});
+export type CreateDisputeInput = z.infer<typeof CreateDisputeSchema>;
+
+export const ResolveDisputeSchema = z.object({
+  action: z.enum(['under_review', 'accepted_rescore', 'rejected']),
+  reviewerNote: z.string().trim().min(2, 'Enter a brief resolution note').max(2000),
+  addAcceptedTerm: z.string().trim().max(300).optional(),
+  typoTolerance: z.union([z.literal(0), z.literal(1), z.literal(2)]).default(1),
+  partKey: z.string().trim().min(1).max(16).optional(),
+});
+export type ResolveDisputeInput = z.infer<typeof ResolveDisputeSchema>;
+
+export interface DisputeRescoreSummary {
+  affectedAttempts: number;
+  changedAttempts: number;
+  addedAcceptedTerm?: string;
+  partKey?: string;
+}
+
+export interface Dispute {
+  id: string;
+  courseId: string;
+  questionId: string;
+  version: number;
+  attemptId?: string;
+  stationIndex?: number;
+  partKey?: string;
+  kind: DisputeKind;
+  reason: DisputeReason;
+  studentUid: string;
+  studentEmail?: string;
+  studentAnswer?: string;
+  proposedTerm?: string;
+  explanation: string;
+  status: DisputeStatus;
+  reviewerNote?: string;
+  resolvedBy?: string;
+  resolvedAtMs?: number;
+  rescoreSummary?: DisputeRescoreSummary;
+  createdAt: unknown;
+  updatedAt: unknown;
+}
+
+export type ItemFlag =
+  | 'too_hard'
+  | 'too_easy'
+  | 'low_discrimination'
+  | 'negative_discrimination'
+  | 'high_timeout_rate';
+
+export interface ItemAnalysisRow {
+  questionId: string;
+  stemPreview: string;
+  nodeIds: string[];
+  attemptsCount: number;
+  totalMarksAwarded: number;
+  totalMaxMarks: number;
+  facilityIndex: number; // 0.00 - 1.00
+  discriminationIndex: number | null; // -1.00 - +1.00 (null if < 3 completed attempts)
+  onTimeRate: number; // 0.00 - 1.00
+  timeoutCount: number;
+  confusableRejectCount: number;
+  topWrongAnswers: Array<{ answer: string; count: number }>;
+  flags: ItemFlag[];
+}
+
+export interface TopicAnalyticsRow {
+  nodeId: string;
+  nodeName: string;
+  questionCount: number;
+  responsesCount: number;
+  accuracyPct: number;
+}
+
+export interface CourseAnalyticsSnapshot {
+  courseId: string;
+  totalAttempts: number;
+  completedAttempts: number;
+  inProgressAttempts: number;
+  distinctStudents: number;
+  meanScorePct: number;
+  medianScorePct: number;
+  passRatePct: number;
+  meanDurationSeconds: number;
+  onTimeRatePct: number;
+  openDisputesCount: number;
+  itemAnalysis: ItemAnalysisRow[];
+  topicStats: TopicAnalyticsRow[];
+  computedAtMs: number;
+  updatedAt?: unknown;
+}
+
+export interface StudentTopicProgress {
+  nodeId: string;
+  nodeName: string;
+  answeredCount: number;
+  marksAwarded: number;
+  maxMarks: number;
+  accuracyPct: number;
+}
+
+export interface StudentProgressSummary {
+  uid: string;
+  courseId: string;
+  attemptsCount: number;
+  completedCount: number;
+  averageScorePct: number;
+  bestScorePct: number;
+  onTimeRatePct: number;
+  masteredQuestionIds: string[];
+  weakQuestionIds: string[];
+  topicProgress: StudentTopicProgress[];
+  recentAttempts: Array<{
+    attemptId: string;
+    assessmentTitle: string;
+    attemptNumber: number;
+    score: number;
+    maxScore: number;
+    percentage: number;
+    finishedAtMs: number;
+  }>;
+  lastActivityMs: number;
+  updatedAt?: unknown;
+}
+
+export interface RevisionSessionStation {
+  questionId: string;
+  version: number;
+  nodeIds: string[];
+  difficulty?: Difficulty;
+  stem?: string;
+  imageIds: string[];
+  signedUrls: Record<string, { thumb: string; display: string; zoom: string }>;
+  annotations: ImageAnnotation[];
+  parts: QuestionPart[];
+}
+
+export interface RevisionCheckResult {
+  questionId: string;
+  version: number;
+  marksAwarded: number;
+  maxMarks: number;
+  partMarks: AttemptPartMark[];
+  explanation: string;
+}
 

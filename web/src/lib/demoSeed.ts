@@ -1,7 +1,7 @@
 import { doc, increment, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
-import { auth, db } from './firebase';
+import { apiFetch, auth, db } from './firebase';
 import { writeAuditLog } from './audit';
-import { listCourseQuestions, listCourses, listTaxonomyNodes } from './dataService';
+import { listCourseQuestions, listCourses, listTaxonomyNodes, syncAnswerKeysToServer } from './dataService';
 import { ASSESSMENT_TEMPLATES } from '@shared/assessmentTemplates';
 import { normaliseAnswerText, type Difficulty, type UserProfile } from '@shared/types';
 
@@ -551,7 +551,7 @@ export async function seedDemoAnatomySpotBank(actor: UserProfile): Promise<DemoS
   if (!user) throw new Error('Not authenticated');
   const token = await user.getIdToken();
 
-  const imgRes = await fetch('/api/admin/seed-demo-images', {
+  const imgRes = await apiFetch('/api/admin/seed-demo-images', {
     method: 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
@@ -751,6 +751,8 @@ export async function seedDemoAnatomySpotBank(actor: UserProfile): Promise<DemoS
       assessmentId,
     },
   });
+
+  await syncAnswerKeysToServer(courseId, createdQuestionIds).catch(() => undefined);
 
   return {
     alreadySeeded: false,

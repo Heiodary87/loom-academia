@@ -5,6 +5,8 @@ import { AnatomicalHero } from '@/components/auth/AnatomicalHero';
 import { Button } from '@/components/ui/Button';
 import { FloatingInput } from '@/components/ui/Input';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
+import { PWAInstallButton } from '@/components/ui/PWAInstallButton';
+import { OfflineIndicator } from '@/components/ui/OfflineIndicator';
 import { useAuth } from '@/contexts/AuthContext';
 import { useToast } from '@/components/ui/Toast';
 import { POLICY_VERSION } from '@shared/types';
@@ -142,8 +144,12 @@ export function AuthPage() {
         <AnatomicalHero />
       </div>
 
-      <div className="lg:col-span-5 flex flex-col justify-center items-center p-6 sm:p-10 bg-[var(--bg-paper)] relative">
-        <div className="absolute top-4 right-4">
+      <main className="lg:col-span-5 flex flex-col justify-center items-center p-6 sm:p-10 bg-[var(--bg-paper)] relative">
+        <div className="absolute top-0 left-0 right-0">
+          <OfflineIndicator />
+        </div>
+        <div className="absolute top-4 right-4 flex items-center gap-2">
+          <PWAInstallButton />
           <ThemeToggle />
         </div>
 
@@ -355,7 +361,7 @@ export function AuthPage() {
             </p>
           </div>
         </motion.div>
-      </div>
+      </main>
     </div>
   );
 }

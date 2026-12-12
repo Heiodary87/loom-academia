@@ -290,6 +290,131 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["courseId", "title", "description", "templateId", "status", "selectionMode", "questionIds", "questionCount", "totalMarks", "cohortIds", "config", "createdBy", "createdAt", "updatedAt"]
+    },
+    "Attempt": {
+      "title": "Attempt",
+      "description": "Timed student assessment attempt state, station ordering, timing milestones, and marked score summary.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assessmentId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "assessmentTitle": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "cohortId": { "type": "string", "maxLength": 128 },
+        "attemptNumber": { "type": "integer" },
+        "status": { "type": "string", "enum": ["in_progress", "submitted", "timed_out_submitted", "abandoned"] },
+        "stationOrder": { "type": "array" },
+        "currentIndex": { "type": "integer" },
+        "secondsPerQuestion": { "type": "integer" },
+        "graceMs": { "type": "integer" },
+        "allowBackNavigation": { "type": "boolean" },
+        "startedAtMs": { "type": "integer" },
+        "finishedAtMs": { "type": "integer" },
+        "resultSummary": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "courseId", "assessmentId", "assessmentTitle", "attemptNumber", "status", "stationOrder", "currentIndex", "secondsPerQuestion", "graceMs", "allowBackNavigation", "startedAtMs", "createdAt", "updatedAt"]
+    },
+    "Bookmark": {
+      "title": "Bookmark",
+      "description": "Student-owned question bookmark scoped to user and course.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "questionId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "stemPreview": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "courseId", "questionId", "createdAt", "updatedAt"]
+    },
+    "StudyNote": {
+      "title": "StudyNote",
+      "description": "Private per-question revision note owned by a student.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "questionId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "courseId", "questionId", "text", "createdAt", "updatedAt"]
+    },
+    "Dispute": {
+      "title": "Dispute",
+      "description": "Student question issue report or marking answer dispute queued for staff resolution and rescoring.",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "questionId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "version": { "type": "integer" },
+        "attemptId": { "type": "string", "maxLength": 128 },
+        "stationIndex": { "type": "integer" },
+        "partKey": { "type": "string", "maxLength": 16 },
+        "kind": { "type": "string", "enum": ["issue", "answer_dispute"] },
+        "reason": { "type": "string", "enum": ["alternative_term", "typo_or_spelling", "pin_or_image_error", "ambiguous_prompt", "other"] },
+        "studentUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "studentEmail": { "type": "string", "maxLength": 254 },
+        "studentAnswer": { "type": "string", "maxLength": 300 },
+        "proposedTerm": { "type": "string", "maxLength": 300 },
+        "explanation": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "status": { "type": "string", "enum": ["open", "under_review", "accepted_rescore", "rejected"] },
+        "reviewerNote": { "type": "string", "maxLength": 2000 },
+        "resolvedBy": { "type": "string", "maxLength": 128 },
+        "resolvedAtMs": { "type": "integer" },
+        "rescoreSummary": { "type": "object" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "questionId", "version", "kind", "reason", "studentUid", "explanation", "status", "createdAt", "updatedAt"]
+    },
+    "CourseAnalytics": {
+      "title": "CourseAnalytics",
+      "description": "Denormalised course analytics snapshot (KPIs, item analysis, topic breakdown).",
+      "type": "object",
+      "properties": {
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "totalAttempts": { "type": "integer" },
+        "completedAttempts": { "type": "integer" },
+        "inProgressAttempts": { "type": "integer" },
+        "distinctStudents": { "type": "integer" },
+        "meanScorePct": { "type": "number" },
+        "medianScorePct": { "type": "number" },
+        "passRatePct": { "type": "number" },
+        "meanDurationSeconds": { "type": "integer" },
+        "onTimeRatePct": { "type": "number" },
+        "openDisputesCount": { "type": "integer" },
+        "itemAnalysis": { "type": "array" },
+        "topicStats": { "type": "array" },
+        "computedAtMs": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["courseId", "totalAttempts", "completedAttempts", "distinctStudents", "meanScorePct", "medianScorePct", "passRatePct", "itemAnalysis", "topicStats", "computedAtMs", "updatedAt"]
+    },
+    "StudentProgress": {
+      "title": "StudentProgress",
+      "description": "Denormalised per-student course progress and topic mastery summary.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "courseId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "attemptsCount": { "type": "integer" },
+        "completedCount": { "type": "integer" },
+        "averageScorePct": { "type": "number" },
+        "bestScorePct": { "type": "number" },
+        "onTimeRatePct": { "type": "number" },
+        "masteredQuestionIds": { "type": "array" },
+        "weakQuestionIds": { "type": "array" },
+        "topicProgress": { "type": "array" },
+        "recentAttempts": { "type": "array" },
+        "lastActivityMs": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "courseId", "attemptsCount", "completedCount", "averageScorePct", "bestScorePct", "onTimeRatePct", "masteredQuestionIds", "weakQuestionIds", "topicProgress", "recentAttempts", "lastActivityMs", "updatedAt"]
     }
   },
   "firestore": {
@@ -348,6 +473,30 @@
     "/assessments/{assessmentId}": {
       "schema": { "$ref": "#/entities/Assessment" },
       "description": "Spot test assessments, scheduling windows, templates, and question assignments."
+    },
+    "/attempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/Attempt" },
+      "description": "Timed student assessment attempts, station order, and summary scores."
+    },
+    "/bookmarks/{bookmarkId}": {
+      "schema": { "$ref": "#/entities/Bookmark" },
+      "description": "Student question bookmarks keyed by uid_questionId."
+    },
+    "/studyNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/StudyNote" },
+      "description": "Student personal revision notes keyed by uid_questionId."
+    },
+    "/disputes/{disputeId}": {
+      "schema": { "$ref": "#/entities/Dispute" },
+      "description": "Question issue reports and student answer disputes."
+    },
+    "/courseAnalytics/{courseId}": {
+      "schema": { "$ref": "#/entities/CourseAnalytics" },
+      "description": "Denormalised per-course analytics and item analysis cache."
+    },
+    "/studentProgress/{progressId}": {
+      "schema": { "$ref": "#/entities/StudentProgress" },
+      "description": "Denormalised per-student progress summaries keyed by courseId_uid."
     }
   }
 }

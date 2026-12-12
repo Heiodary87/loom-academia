@@ -346,4 +346,114 @@ describeIfEmulator('Firestore Security Rules — Dirty Dozen & Positive Matrix',
       updatedAt: serverTimestamp(),
     }));
   });
+
+  it('16. Isolates attempts per student owner, enforces immutability, and blocks un-enrolled access', async () => {
+    const s1Db = testEnv.authenticatedContext('student1', { email: 'student1@example.com', email_verified: true }).firestore();
+    const s2Db = testEnv.authenticatedContext('student2', { email: 'student2@example.com', email_verified: true }).firestore();
+
+    await assertSucceeds(setDoc(doc(s1Db, 'attempts', 'att_s1_1'), {
+      uid: 'student1',
+      courseId: 'crs1',
+      assessmentId: 'assessPub',
+      assessmentTitle: 'Published Spot Test',
+      attemptNumber: 1,
+      status: 'in_progress',
+      stationOrder: [{ questionId: 'qPub', version: 1 }],
+      currentIndex: 0,
+      secondsPerQuestion: 45,
+      graceMs: 1500,
+      allowBackNavigation: false,
+      startedAtMs: 1700000000000,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }));
+
+    // Student 2 cannot read or spoof Student 1's attempt
+    await assertFails(getDoc(doc(s2Db, 'attempts', 'att_s1_1')));
+    await assertFails(setDoc(doc(s2Db, 'attempts', 'att_spoof'), {
+      uid: 'student1',
+      courseId: 'crs1',
+      assessmentId: 'assessPub',
+      assessmentTitle: 'Spoofed',
+      attemptNumber: 1,
+      status: 'in_progress',
+      stationOrder: [{ questionId: 'qPub', version: 1 }],
+      currentIndex: 0,
+      secondsPerQuestion: 45,
+      graceMs: 1500,
+      allowBackNavigation: false,
+      startedAtMs: 1700000000000,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }));
+
+    // Student 1 cannot tamper with startedAtMs or delete attempt
+    await assertFails(updateDoc(doc(s1Db, 'attempts', 'att_s1_1'), {
+      startedAtMs: 1800000000000,
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(deleteDoc(doc(s1Db, 'attempts', 'att_s1_1')));
+  });
+
+  it('17. Enforces bookmark & studyNote owner isolation and blocks cross-student reads', async () => {
+    const s1Db = testEnv.authenticatedContext('student1', { email: 'student1@example.com', email_verified: true }).firestore();
+    const s2Db = testEnv.authenticatedContext('student2', { email: 'student2@example.com', email_verified: true }).firestore();
+
+    await assertSucceeds(setDoc(doc(s1Db, 'bookmarks', 'student1_qPub'), {
+      uid: 'student1',
+      courseId: 'crs1',
+      questionId: 'qPub',
+      stemPreview: 'Brachial plexus spot',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(getDoc(doc(s2Db, 'bookmarks', 'student1_qPub')));
+
+    await assertSucceeds(setDoc(doc(s1Db, 'studyNotes', 'student1_qPub'), {
+      uid: 'student1',
+      courseId: 'crs1',
+      questionId: 'qPub',
+      text: 'Remember C5-T1 lateral and medial cords.',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }));
+    await assertFails(getDoc(doc(s2Db, 'studyNotes', 'student1_qPub')));
+  });
+
+  it('18. Allows enrolled student to file a dispute, blocks student resolution, and allows staff rescore update', async () => {
+    const s1Db = testEnv.authenticatedContext('student1', { email: 'student1@example.com', email_verified: true }).firestore();
+    const revDb = testEnv.authenticatedContext('rev1', { email: 'reviewer@example.com', email_verified: true }).firestore();
+
+    await assertSucceeds(setDoc(doc(s1Db, 'disputes', 'disp_1'), {
+      courseId: 'crs1',
+      questionId: 'qPub',
+      version: 1,
+      kind: 'answer_dispute',
+      reason: 'alternative_term',
+      studentUid: 'student1',
+      explanation: 'Median nerve synonym should be accepted here.',
+      status: 'open',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    }));
+
+    // Student cannot self-accept a dispute
+    await assertFails(updateDoc(doc(s1Db, 'disputes', 'disp_1'), {
+      status: 'accepted_rescore',
+      updatedAt: serverTimestamp(),
+    }));
+
+    // Reviewer can resolve it
+    await assertSucceeds(updateDoc(doc(revDb, 'disputes', 'disp_1'), {
+      status: 'accepted_rescore',
+      reviewerNote: 'Added synonym and rescored attempts.',
+      resolvedBy: 'rev1',
+      resolvedAtMs: 1700000010000,
+      updatedAt: serverTimestamp(),
+    }));
+
+    // Student cannot read staff-only courseAnalytics
+    await assertFails(getDoc(doc(s1Db, 'courseAnalytics', 'crs1')));
+  });
 });
+

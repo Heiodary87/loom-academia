@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowRight, BookOpen, KeyRound, Lock } from 'lucide-react';
+import { ArrowRight, BookOpen, KeyRound, Lock, RotateCw } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { listCourses, listMyEnrollments, selfEnrolInCourse } from '@/lib/dataService';
+import { listCourses, listMyEnrollments, listMyServerAttempts, selfEnrolInCourse } from '@/lib/dataService';
 import { Button } from '@/components/ui/Button';
 import { Card, SectionHeader } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
@@ -31,6 +31,12 @@ export function StudentCoursesPage() {
     enabled: Boolean(profile?.uid),
   });
 
+  const attemptsQuery = useQuery({
+    queryKey: ['student-attempts-all', profile?.uid],
+    queryFn: () => listMyServerAttempts(),
+    enabled: Boolean(profile?.uid),
+  });
+
   const enrolMutation = useMutation({
     mutationFn: async (vars: { courseId: string; code?: string }) => {
       if (!profile) throw new Error('Not authenticated');
@@ -53,6 +59,8 @@ export function StudentCoursesPage() {
   });
 
   const courses = coursesQuery.data ?? [];
+  const isStaff =
+    profile?.role === 'superadmin' || profile?.role === 'admin' || profile?.role === 'reviewer';
   const activeEnrolledIds = useMemo(() => {
     const set = new Set<string>();
     for (const e of enrollmentsQuery.data ?? []) {
@@ -80,6 +88,45 @@ export function StudentCoursesPage() {
         title="Courses & Specimens"
         description="Access your enrolled courses or join open/code-protected academic programmes."
       />
+
+      {(attemptsQuery.data ?? []).length > 0 && (
+        <section className="space-y-3">
+          <h2 className="text-lg font-medium text-[var(--ink)]">Recent Assessments</h2>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            {(attemptsQuery.data ?? []).slice(0, 4).map((att) => (
+              <Card key={att.id} className="p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div className="space-y-0.5 min-w-0">
+                  <p className="small-caps-label text-[var(--gold-ink)]">
+                    Attempt #{att.attemptNumber} ·{' '}
+                    {att.status === 'in_progress' ? 'In Progress' : 'Completed'}
+                  </p>
+                  <p className="text-sm font-medium text-[var(--ink)] truncate">{att.assessmentTitle}</p>
+                  {att.resultSummary && (
+                    <p className="text-xs font-mono-num text-[var(--ink-muted)]">
+                      Score: {att.resultSummary.score} / {att.resultSummary.maxScore} (
+                      {att.resultSummary.percentage}%)
+                    </p>
+                  )}
+                </div>
+                {att.status === 'in_progress' ? (
+                  <Link to={`/student/exams/${encodeURIComponent(att.id)}`}>
+                    <Button size="sm" className="w-full sm:w-auto min-h-[40px]">
+                      <RotateCw className="w-3.5 h-3.5" />
+                      Resume
+                    </Button>
+                  </Link>
+                ) : (
+                  <Link to={`/student/results/${encodeURIComponent(att.id)}`}>
+                    <Button size="sm" variant="secondary" className="w-full sm:w-auto min-h-[40px]">
+                      Results
+                    </Button>
+                  </Link>
+                )}
+              </Card>
+            ))}
+          </div>
+        </section>
+      )}
 
       {isLoading ? (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -111,7 +158,7 @@ export function StudentCoursesPage() {
                   <Card key={course.id} interactive className="p-6 flex flex-col justify-between gap-4">
                     <div className="space-y-2">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="small-caps-label text-[var(--gold)]">
+                        <span className="small-caps-label text-[var(--gold-ink)]">
                           {course.code || 'Course'}
                         </span>
                         <span className="text-xs font-medium text-[var(--forest)]">Enrolled</span>
@@ -168,7 +215,7 @@ export function StudentCoursesPage() {
                       )}
                     </div>
 
-                    <div className="pt-2 border-t border-[var(--border)] flex items-center justify-end">
+                    <div className="pt-2 border-t border-[var(--border)] flex items-center justify-between gap-2">
                       {course.enrolmentMode === 'open' ? (
                         <Button
                           size="sm"
@@ -194,6 +241,15 @@ export function StudentCoursesPage() {
                           <Lock className="w-3.5 h-3.5" strokeWidth={1.5} />
                           Enrolment by faculty invitation
                         </span>
+                      )}
+                      {isStaff && (
+                        <Link
+                          to={`/student/courses/${course.id}`}
+                          className="inline-flex items-center gap-1 text-xs font-medium text-[var(--navy)] dark:text-[var(--gold)] hover:underline ml-auto"
+                        >
+                          Open as staff
+                          <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        </Link>
                       )}
                     </div>
                   </Card>

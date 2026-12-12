@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
+  BarChart3,
   BookOpen,
   CheckSquare,
   ClipboardList,
   FileQuestion,
   FileUp,
+  Flag,
   FolderTree,
   History,
   Image as ImageIcon,
@@ -14,11 +16,14 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  TrendingUp,
   User,
   Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { OfflineIndicator } from '@/components/ui/OfflineIndicator';
+import { PWAInstallButton } from '@/components/ui/PWAInstallButton';
 import { ThemeToggle } from '@/components/ui/ThemeToggle';
 
 const ADMIN_NAV = [
@@ -29,12 +34,15 @@ const ADMIN_NAV = [
   { to: '/admin/verify', label: 'Verification', icon: CheckSquare },
   { to: '/admin/questions', label: 'Question Bank', icon: FileQuestion },
   { to: '/admin/assessments', label: 'Assessments', icon: ClipboardList },
+  { to: '/admin/analytics', label: 'Analytics', icon: BarChart3 },
+  { to: '/admin/disputes', label: 'Disputes & Issues', icon: Flag },
   { to: '/admin/users', label: 'Users & Enrolment', icon: Users },
   { to: '/admin/audit', label: 'Audit Log', icon: History },
 ];
 
 const STUDENT_NAV = [
   { to: '/student/courses', label: 'Courses', icon: BookOpen },
+  { to: '/student/progress', label: 'Progress', icon: TrendingUp },
   { to: '/student/profile', label: 'Profile', icon: User },
 ];
 
@@ -45,7 +53,17 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const isStaff = profile?.role === 'superadmin' || profile?.role === 'admin' || profile?.role === 'reviewer';
+  const inExamRunner = location.pathname.startsWith('/student/exams/');
   const inAdminArea = isStaff && location.pathname.startsWith('/admin');
+
+  if (inExamRunner) {
+    return (
+      <div className="min-h-screen bg-[var(--bg-paper)] text-[var(--ink)]">
+        <OfflineIndicator />
+        {children}
+      </div>
+    );
+  }
 
   if (inAdminArea) {
     const activeItem = ADMIN_NAV.find((n) => location.pathname.startsWith(n.to));
@@ -171,6 +189,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <span className="hidden sm:inline text-xs text-[var(--ink-muted)]">
                 {profile?.displayName} · <span className="capitalize">{profile?.role}</span>
               </span>
+              <PWAInstallButton compact />
               <ThemeToggle />
               <button
                 type="button"
@@ -184,6 +203,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           </header>
 
+          <OfflineIndicator />
           <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto">{children}</main>
         </div>
       </div>
@@ -228,6 +248,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </nav>
 
         <div className="flex items-center gap-3 shrink-0">
+          <PWAInstallButton compact />
           <ThemeToggle />
           <button
             type="button"
@@ -240,6 +261,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </div>
       </header>
 
+      <OfflineIndicator />
       <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-6xl w-full mx-auto">{children}</main>
 
       {/* Mobile Bottom Tab Bar (<= 56px height) */}

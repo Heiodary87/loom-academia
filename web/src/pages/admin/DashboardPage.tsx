@@ -4,19 +4,21 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   ArrowUpRight,
+  BarChart3,
   BookOpen,
   CheckSquare,
   ClipboardList,
   Database,
   FileQuestion,
   FileUp,
+  Flag,
   FolderTree,
   Image as ImageIcon,
   ShieldAlert,
   Users,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
-import { getAdminDashboardSummary } from '@/lib/dataService';
+import { getAdminDashboardSummary, listStaffDisputes } from '@/lib/dataService';
 import { seedDemoAnatomySpotBank } from '@/lib/demoSeed';
 import { Button } from '@/components/ui/Button';
 import { Card, SectionHeader } from '@/components/ui/Card';
@@ -46,6 +48,19 @@ export function DashboardPage() {
     queryKey: ['admin-dashboard-summary'],
     queryFn: getAdminDashboardSummary,
   });
+
+  const disputesQuery = useQuery({
+    queryKey: ['staff-disputes', 'all'],
+    queryFn: () => listStaffDisputes(),
+  });
+
+  const openDisputesCount = useMemo(
+    () =>
+      (disputesQuery.data ?? []).filter(
+        (d) => d.status === 'open' || d.status === 'under_review'
+      ).length,
+    [disputesQuery.data]
+  );
 
   const summary = summaryQuery.data;
 
@@ -321,6 +336,8 @@ export function DashboardPage() {
           <div className="grid grid-cols-1 gap-2">
             {[
               { to: '/admin/assessments', label: 'Configure & Publish Spot Tests', sub: 'Standard 30-question template, scheduling & preview', icon: ClipboardList },
+              { to: '/admin/analytics', label: 'Analytics & Item Analysis', sub: 'Facility p, discrimination D, CSV & PDF cohort reports', icon: BarChart3 },
+              { to: '/admin/disputes', label: 'Disputes & Rescoring Queue', sub: `${openDisputesCount} open student challenge(s) awaiting review`, icon: Flag },
               { to: '/admin/imports', label: 'Ingest Documents (PDF / DOCX / PPTX)', sub: 'AI extraction & per-page verification queue', icon: FileUp },
               { to: '/admin/images', label: 'Manage Specimen Images & Rights', sub: `${stats.totalImages} active image plates stored`, icon: ImageIcon },
               { to: '/admin/courses', label: 'Courses & Materialized Taxonomy', sub: 'Regions, systems, and confusable term lists', icon: FolderTree },
