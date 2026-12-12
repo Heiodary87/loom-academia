@@ -1,5 +1,5 @@
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
-import { db } from './firebase';
+import { db } from './firestoreDb';
 import { handleFirestoreError, OperationType } from './firestoreErrors';
 import type { Role } from '@shared/types';
 

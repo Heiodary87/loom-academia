@@ -1,5 +1,6 @@
 import { doc, increment, serverTimestamp, setDoc, writeBatch } from 'firebase/firestore';
-import { apiFetch, auth, db } from './firebase';
+import { apiFetch, auth } from './firebase';
+import { db } from './firestoreDb';
 import { writeAuditLog } from './audit';
 import { listCourseQuestions, listCourses, listTaxonomyNodes, syncAnswerKeysToServer } from './dataService';
 import { ASSESSMENT_TEMPLATES } from '@shared/assessmentTemplates';

@@ -16,7 +16,8 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { apiFetch, auth, db } from './firebase';
+import { apiFetch, auth } from './firebase';
+import { db } from './firestoreDb';
 import { handleFirestoreError, OperationType } from './firestoreErrors';
 import { writeAuditLog } from './audit';
 import {

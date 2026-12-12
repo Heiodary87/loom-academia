@@ -16,7 +16,6 @@ const TAGLINE_WORDS = ['Precision', 'anatomical', 'examination,', 'grounded', 'i
 
 export function AnatomicalHero() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [parallax, setParallax] = useState({ x: 0, y: 0 });
   const [reducedMotion, setReducedMotion] = useState(false);
 
   useEffect(() => {
@@ -35,6 +34,7 @@ export function AnatomicalHero() {
     if (!ctx) return;
 
     let rafId = 0;
+    let startTimer = 0;
     let paused = document.hidden;
 
     const resize = () => {
@@ -45,7 +45,7 @@ export function AnatomicalHero() {
     resize();
     window.addEventListener('resize', resize);
 
-    const particles = Array.from({ length: 30 }, (_, i) => ({
+    const particles = Array.from({ length: 24 }, (_, i) => ({
       x: (i * 97) % Math.max(200, canvas.width),
       y: (i * 53) % Math.max(200, canvas.height),
       r: 0.9 + (i % 3) * 0.55,
@@ -75,28 +75,22 @@ export function AnatomicalHero() {
       }
       rafId = window.requestAnimationFrame(tick);
     };
-    rafId = window.requestAnimationFrame(tick);
+    startTimer = window.setTimeout(() => {
+      rafId = window.requestAnimationFrame(tick);
+    }, 450);
 
     return () => {
+      window.clearTimeout(startTimer);
       window.cancelAnimationFrame(rafId);
       window.removeEventListener('resize', resize);
       document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [reducedMotion]);
 
-  const handleMouseMove = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (reducedMotion) return;
-    const rect = e.currentTarget.getBoundingClientRect();
-    const nx = (e.clientX - rect.left) / rect.width - 0.5;
-    const ny = (e.clientY - rect.top) / rect.height - 0.5;
-    setParallax({ x: nx, y: ny });
-  };
-
   const taglineDisplay = useMemo(() => TAGLINE_WORDS, []);
 
   return (
     <div
-      onMouseMove={handleMouseMove}
       className="relative overflow-hidden bg-[#14284B] text-[#FAF7F0] flex flex-col justify-between p-6 sm:p-10 lg:p-14 h-[29vh] min-h-[210px] lg:h-auto lg:min-h-screen"
     >
       <canvas
@@ -122,7 +116,6 @@ export function AnatomicalHero() {
               style={{
                 left: item.x,
                 top: item.y,
-                transform: `translate(${parallax.x * item.depth}px, ${parallax.y * item.depth}px)`,
               }}
               className="absolute font-display italic text-lg text-[#D4B062]"
             >
@@ -201,18 +194,12 @@ export function AnatomicalHero() {
                   ? { pathLength: 1 }
                   : {
                       pathLength: 1,
-                      filter: [
-                        'drop-shadow(0 0 0px rgba(212,176,98,0.0))',
-                        'drop-shadow(0 0 8px rgba(212,176,98,0.55))',
-                        'drop-shadow(0 0 2px rgba(212,176,98,0.15))',
-                        'drop-shadow(0 0 9px rgba(212,176,98,0.6))',
-                        'drop-shadow(0 0 0px rgba(212,176,98,0.0))',
-                      ],
+                      opacity: [0.78, 1, 0.84, 1, 0.78],
                     }
               }
               transition={{
                 pathLength: { duration: 2.5, ease: 'easeOut' },
-                filter: { duration: 3.6, delay: 2.5, repeat: Infinity, ease: 'easeInOut' },
+                opacity: { duration: 3.6, delay: 2.5, repeat: Infinity, ease: 'easeInOut' },
               }}
             />
 
