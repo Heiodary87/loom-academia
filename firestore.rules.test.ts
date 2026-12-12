@@ -315,13 +315,13 @@ describeIfEmulator('Firestore Security Rules — Dirty Dozen & Positive Matrix',
   it('13. Rejects student reading or writing imports and importRules', async () => {
     const db = testEnv.authenticatedContext('student1', { email: 'student1@example.com', email_verified: true }).firestore();
     await assertFails(getDocs(collection(db, 'imports')));
-    await assertFails(getDocs(collection(db, 'courses', 'crs1', 'importRules')));
+    await assertFails(getDocs(collection(db, 'courses', 'anat101', 'importRules')));
   });
 
   it('14. Rejects creating a question directly in published status', async () => {
     const db = testEnv.authenticatedContext('admin1', { email: 'admin@example.com', email_verified: true }).firestore();
     await assertFails(setDoc(doc(db, 'questions', 'qAutoPub'), {
-      courseId: 'crs1',
+      courseId: 'anat101',
       nodeIds: [],
       format: 'spot',
       currentVersion: 1,
@@ -353,7 +353,7 @@ describeIfEmulator('Firestore Security Rules — Dirty Dozen & Positive Matrix',
 
     await assertSucceeds(setDoc(doc(s1Db, 'attempts', 'att_s1_1'), {
       uid: 'student1',
-      courseId: 'crs1',
+      courseId: 'anat101',
       assessmentId: 'assessPub',
       assessmentTitle: 'Published Spot Test',
       attemptNumber: 1,
@@ -372,7 +372,7 @@ describeIfEmulator('Firestore Security Rules — Dirty Dozen & Positive Matrix',
     await assertFails(getDoc(doc(s2Db, 'attempts', 'att_s1_1')));
     await assertFails(setDoc(doc(s2Db, 'attempts', 'att_spoof'), {
       uid: 'student1',
-      courseId: 'crs1',
+      courseId: 'anat101',
       assessmentId: 'assessPub',
       assessmentTitle: 'Spoofed',
       attemptNumber: 1,
@@ -401,7 +401,7 @@ describeIfEmulator('Firestore Security Rules — Dirty Dozen & Positive Matrix',
 
     await assertSucceeds(setDoc(doc(s1Db, 'bookmarks', 'student1_qPub'), {
       uid: 'student1',
-      courseId: 'crs1',
+      courseId: 'anat101',
       questionId: 'qPub',
       stemPreview: 'Brachial plexus spot',
       createdAt: serverTimestamp(),
@@ -411,7 +411,7 @@ describeIfEmulator('Firestore Security Rules — Dirty Dozen & Positive Matrix',
 
     await assertSucceeds(setDoc(doc(s1Db, 'studyNotes', 'student1_qPub'), {
       uid: 'student1',
-      courseId: 'crs1',
+      courseId: 'anat101',
       questionId: 'qPub',
       text: 'Remember C5-T1 lateral and medial cords.',
       createdAt: serverTimestamp(),
@@ -425,7 +425,7 @@ describeIfEmulator('Firestore Security Rules — Dirty Dozen & Positive Matrix',
     const revDb = testEnv.authenticatedContext('rev1', { email: 'reviewer@example.com', email_verified: true }).firestore();
 
     await assertSucceeds(setDoc(doc(s1Db, 'disputes', 'disp_1'), {
-      courseId: 'crs1',
+      courseId: 'anat101',
       questionId: 'qPub',
       version: 1,
       kind: 'answer_dispute',
@@ -453,7 +453,7 @@ describeIfEmulator('Firestore Security Rules — Dirty Dozen & Positive Matrix',
     }));
 
     // Student cannot read staff-only courseAnalytics
-    await assertFails(getDoc(doc(s1Db, 'courseAnalytics', 'crs1')));
+    await assertFails(getDoc(doc(s1Db, 'courseAnalytics', 'anat101')));
   });
 });
 
