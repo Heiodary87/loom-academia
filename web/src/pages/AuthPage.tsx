@@ -1,5 +1,4 @@
 import React, { useMemo, useState } from 'react';
-import { motion } from 'motion/react';
 import { Eye, EyeOff, ShieldCheck } from 'lucide-react';
 import { AnatomicalHero } from '@/components/auth/AnatomicalHero';
 import { Button } from '@/components/ui/Button';
@@ -129,15 +128,8 @@ export function AuthPage() {
 
   return (
     <div className="min-h-screen grid grid-cols-1 lg:grid-cols-12 relative">
-      {/* Curtain transition on sign-in */}
       {curtainWipe && (
-        <motion.div
-          initial={{ scaleX: 0 }}
-          animate={{ scaleX: 1 }}
-          transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-          style={{ transformOrigin: 'left center' }}
-          className="fixed inset-0 z-50 bg-[#14284B] pointer-events-none"
-        />
+        <div className="fixed inset-0 z-50 bg-[#14284B] pointer-events-none transition-opacity duration-300" />
       )}
 
       <div className="lg:col-span-7">
@@ -153,11 +145,11 @@ export function AuthPage() {
           <ThemeToggle />
         </div>
 
-        <motion.div
+        <div
           key={shakeKey}
-          animate={shakeKey > 0 ? { x: [0, -7, 7, -4, 4, 0] } : undefined}
-          transition={{ duration: 0.35 }}
-          className="w-full max-w-md bg-[var(--bg-surface)] border border-[var(--border)] rounded-[6px] shadow-[0_6px_28px_rgba(20,40,75,0.07)] overflow-hidden"
+          className={`w-full max-w-md bg-[var(--bg-surface)] border border-[var(--border)] rounded-[6px] shadow-[0_6px_28px_rgba(20,40,75,0.07)] overflow-hidden ${
+            shakeKey > 0 ? 'animate-[loomShake_0.35s_ease-in-out]' : ''
+          }`}
         >
           <div className="h-[2px] w-full bg-[var(--gold)]" />
           <div className="p-6 sm:p-8 space-y-6">
@@ -198,11 +190,7 @@ export function AuthPage() {
                   >
                     {item.label}
                     {active && (
-                      <motion.div
-                        layoutId="auth-tab-underline"
-                        transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                        className="absolute bottom-0 left-0 right-0 h-[2px] bg-[var(--gold)]"
-                      />
+                      <div className="absolute bottom-0 left-0 right-0 h-[2px] bg-[var(--gold)] transition-all duration-200" />
                     )}
                   </button>
                 );
@@ -220,11 +208,7 @@ export function AuthPage() {
 
             <form onSubmit={(e) => void handleSubmit(e)} className="space-y-4">
               {tab === 'register' && (
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.2, delay: 0.04 }}
-                >
+                <div>
                   <FloatingInput
                     label="Full name"
                     value={displayName}
@@ -232,14 +216,10 @@ export function AuthPage() {
                     autoComplete="name"
                     required
                   />
-                </motion.div>
+                </div>
               )}
 
-              <motion.div
-                initial={{ opacity: 0, y: 8 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.2, delay: 0.08 }}
-              >
+              <div>
                 <FloatingInput
                   label="Email address"
                   type="email"
@@ -248,15 +228,10 @@ export function AuthPage() {
                   autoComplete="email"
                   required
                 />
-              </motion.div>
+              </div>
 
               {tab !== 'reset' && (
-                <motion.div
-                  initial={{ opacity: 0, y: 8 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.2, delay: 0.14 }}
-                  className="space-y-2"
-                >
+                <div className="space-y-2">
                   <FloatingInput
                     label="Password"
                     type={showPassword ? 'text' : 'password'}
@@ -292,7 +267,7 @@ export function AuthPage() {
                       </p>
                     </div>
                   )}
-                </motion.div>
+                </div>
               )}
 
               {tab === 'register' && (
@@ -360,7 +335,7 @@ export function AuthPage() {
               <span>Enrolled academic access only. All examination records are audited.</span>
             </p>
           </div>
-        </motion.div>
+        </div>
       </main>
     </div>
   );

@@ -91,6 +91,55 @@
   opacity: 0.55;
 }
 
+@keyframes loomPulse {
+  0%, 100% {
+    opacity: 0.78;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+@keyframes loomFloat {
+  0%, 100% {
+    opacity: 0.06;
+    transform: translateY(10px);
+  }
+  50% {
+    opacity: 0.16;
+    transform: translateY(-22px);
+  }
+}
+
+@keyframes loomShake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-7px);
+  }
+  40% {
+    transform: translateX(7px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(4px);
+  }
+}
+
+@keyframes loomSlideIn {
+  from {
+    opacity: 0;
+    transform: translateX(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

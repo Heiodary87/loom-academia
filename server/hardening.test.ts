@@ -231,8 +231,10 @@ describe('Phase 7 Hardening, Security, PWA & A11y Verification', () => {
     const css = fs.readFileSync(path.resolve(process.cwd(), 'web/src/index.css'), 'utf8');
     expect(css).toContain('@media (prefers-reduced-motion: reduce)');
     expect(css).toContain('animation-duration: 0.01ms !important');
+    expect(css).toContain('transition-duration: 0.01ms !important');
+    expect(css).toContain('scroll-behavior: auto !important');
 
-    const appTsx = fs.readFileSync(path.resolve(process.cwd(), 'web/src/App.tsx'), 'utf8');
-    expect(appTsx).toContain('<MotionConfig reducedMotion="user">');
+    const heroTsx = fs.readFileSync(path.resolve(process.cwd(), 'web/src/components/auth/AnatomicalHero.tsx'), 'utf8');
+    expect(heroTsx).not.toContain('requestAnimationFrame');
   });
 });

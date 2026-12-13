@@ -1,129 +1,55 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import React from 'react';
 
 const LATIN_TERMS = [
-  { word: 'Cor', x: '14%', y: '78%', depth: 18, delay: 0 },
-  { word: 'Pulmo', x: '74%', y: '72%', depth: 14, delay: 1.8 },
-  { word: 'Cranium', x: '22%', y: '24%', depth: 22, delay: 3.2 },
-  { word: 'Humerus', x: '78%', y: '28%', depth: 16, delay: 0.9 },
-  { word: 'Sternum', x: '48%', y: '18%', depth: 12, delay: 2.5 },
-  { word: 'Hepar', x: '18%', y: '52%', depth: 20, delay: 4.1 },
-  { word: 'Femur', x: '76%', y: '54%', depth: 15, delay: 2.0 },
-  { word: 'Ventriculus', x: '46%', y: '86%', depth: 13, delay: 1.1 },
+  { word: 'Cor', left: '14%', top: '78%', delay: '0s' },
+  { word: 'Pulmo', left: '74%', top: '72%', delay: '1.8s' },
+  { word: 'Cranium', left: '22%', top: '24%', delay: '3.2s' },
+  { word: 'Humerus', left: '78%', top: '28%', delay: '0.9s' },
+  { word: 'Sternum', left: '48%', top: '18%', delay: '2.5s' },
+  { word: 'Hepar', left: '18%', top: '52%', delay: '4.1s' },
+  { word: 'Femur', left: '76%', top: '54%', delay: '2.0s' },
+  { word: 'Ventriculus', left: '46%', top: '86%', delay: '1.1s' },
 ];
 
-const TAGLINE_WORDS = ['Precision', 'anatomical', 'examination,', 'grounded', 'in', 'curated', 'scholarship.'];
+const RIB_PATHS = [
+  'M160 72 C125 68, 92 84, 88 106',
+  'M160 72 C195 68, 228 84, 232 106',
+  'M160 98 C115 92, 74 114, 72 142 C72 152, 92 162, 128 164',
+  'M160 98 C205 92, 246 114, 248 142 C248 152, 228 162, 192 164',
+  'M160 128 C110 124, 68 150, 68 180 C68 194, 96 206, 134 206',
+  'M160 128 C210 124, 252 150, 252 180 C252 194, 224 206, 186 206',
+  'M160 160 C116 158, 76 184, 80 212 C84 226, 108 234, 136 234',
+  'M160 160 C204 158, 244 184, 240 212 C236 226, 212 234, 184 234',
+];
 
 export function AnatomicalHero() {
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const [reducedMotion, setReducedMotion] = useState(false);
-
-  useEffect(() => {
-    const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-    const update = () => setReducedMotion(Boolean(mq?.matches));
-    update();
-    mq?.addEventListener?.('change', update);
-    return () => mq?.removeEventListener?.('change', update);
-  }, []);
-
-  useEffect(() => {
-    if (reducedMotion) return;
-    const canvas = canvasRef.current;
-    if (!canvas) return;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
-    let rafId = 0;
-    let startTimer = 0;
-    let paused = document.hidden;
-
-    const resize = () => {
-      const rect = canvas.getBoundingClientRect();
-      canvas.width = Math.max(1, Math.floor(rect.width));
-      canvas.height = Math.max(1, Math.floor(rect.height));
-    };
-    resize();
-    window.addEventListener('resize', resize);
-
-    const particles = Array.from({ length: 24 }, (_, i) => ({
-      x: (i * 97) % Math.max(200, canvas.width),
-      y: (i * 53) % Math.max(200, canvas.height),
-      r: 0.9 + (i % 3) * 0.55,
-      vy: 0.14 + (i % 4) * 0.06,
-      alpha: 0.14 + (i % 5) * 0.06,
-    }));
-
-    const onVisibility = () => {
-      paused = document.hidden;
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-
-    const tick = () => {
-      if (!paused) {
-        ctx.clearRect(0, 0, canvas.width, canvas.height);
-        for (const p of particles) {
-          p.y -= p.vy;
-          if (p.y < -4) {
-            p.y = canvas.height + 4;
-            p.x = (p.x + 41) % canvas.width;
-          }
-          ctx.beginPath();
-          ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(212, 176, 98, ${p.alpha})`;
-          ctx.fill();
-        }
-      }
-      rafId = window.requestAnimationFrame(tick);
-    };
-    startTimer = window.setTimeout(() => {
-      rafId = window.requestAnimationFrame(tick);
-    }, 450);
-
-    return () => {
-      window.clearTimeout(startTimer);
-      window.cancelAnimationFrame(rafId);
-      window.removeEventListener('resize', resize);
-      document.removeEventListener('visibilitychange', onVisibility);
-    };
-  }, [reducedMotion]);
-
-  const taglineDisplay = useMemo(() => TAGLINE_WORDS, []);
-
   return (
-    <div
-      className="relative overflow-hidden bg-[#14284B] text-[#FAF7F0] flex flex-col justify-between p-6 sm:p-10 lg:p-14 h-[29vh] min-h-[210px] lg:h-auto lg:min-h-screen"
-    >
-      <canvas
-        ref={canvasRef}
+    <div className="relative overflow-hidden bg-[#14284B] text-[#FAF7F0] flex flex-col justify-between p-6 sm:p-10 lg:p-14 h-[29vh] min-h-[210px] lg:h-auto lg:min-h-screen">
+      {/* Subtle CSS gold grid stipple */}
+      <div
         aria-hidden="true"
-        className="absolute inset-0 w-full h-full pointer-events-none"
+        className="absolute inset-0 pointer-events-none opacity-25 bg-[radial-gradient(rgba(212,176,98,0.45)_0.85px,transparent_0.85px)] [background-size:26px_26px]"
       />
 
-      {/* Drifting Latin anatomical terms */}
-      {!reducedMotion && (
-        <div aria-hidden="true" className="hidden lg:block absolute inset-0 pointer-events-none select-none overflow-hidden">
-          {LATIN_TERMS.map((item) => (
-            <motion.span
-              key={item.word}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: [0.06, 0.16, 0.06], y: [12, -26, 12] }}
-              transition={{
-                duration: 14,
-                delay: item.delay,
-                repeat: Infinity,
-                ease: 'easeInOut',
-              }}
-              style={{
-                left: item.x,
-                top: item.y,
-              }}
-              className="absolute font-display italic text-lg text-[#D4B062]"
-            >
-              {item.word}
-            </motion.span>
-          ))}
-        </div>
-      )}
+      {/* Drifting Latin anatomical terms (pure GPU CSS animation) */}
+      <div
+        aria-hidden="true"
+        className="hidden lg:block absolute inset-0 pointer-events-none select-none overflow-hidden"
+      >
+        {LATIN_TERMS.map((item) => (
+          <span
+            key={item.word}
+            style={{
+              left: item.left,
+              top: item.top,
+              animationDelay: item.delay,
+            }}
+            className="absolute font-display italic text-lg text-[#D4B062] animate-[loomFloat_14s_ease-in-out_infinite]"
+          >
+            {item.word}
+          </span>
+        ))}
+      </div>
 
       {/* Brand Wordmark */}
       <div className="relative z-10 flex items-center gap-3">
@@ -137,100 +63,49 @@ export function AnatomicalHero() {
 
       {/* Central Anatomical Ribcage & Heart Line Drawing */}
       <div className="relative z-10 flex items-center justify-center my-auto py-2 lg:py-8">
-        <motion.div
-          animate={
-            reducedMotion
-              ? undefined
-              : {
-                  scale: [1, 1.015, 1],
-                }
-          }
-          transition={{ duration: 4, repeat: Infinity, ease: 'easeInOut' }}
-          className="w-36 h-36 sm:w-44 sm:h-44 lg:w-72 lg:h-72"
-        >
+        <div className="w-36 h-36 sm:w-44 sm:h-44 lg:w-72 lg:h-72">
           <svg viewBox="0 0 320 320" fill="none" className="w-full h-full" aria-hidden="true">
-            {/* Thoracic Spine & Ribcage */}
-            <motion.path
+            <path
               d="M160 40 L160 278"
               stroke="rgba(250,247,240,0.42)"
               strokeWidth="2"
               strokeLinecap="round"
-              initial={reducedMotion ? false : { pathLength: 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{ duration: 2.1, ease: 'easeOut' }}
             />
-            {[
-              'M160 72 C125 68, 92 84, 88 106',
-              'M160 72 C195 68, 228 84, 232 106',
-              'M160 98 C115 92, 74 114, 72 142 C72 152, 92 162, 128 164',
-              'M160 98 C205 92, 246 114, 248 142 C248 152, 228 162, 192 164',
-              'M160 128 C110 124, 68 150, 68 180 C68 194, 96 206, 134 206',
-              'M160 128 C210 124, 252 150, 252 180 C252 194, 224 206, 186 206',
-              'M160 160 C116 158, 76 184, 80 212 C84 226, 108 234, 136 234',
-              'M160 160 C204 158, 244 184, 240 212 C236 226, 212 234, 184 234',
-            ].map((d, idx) => (
-              <motion.path
+            {RIB_PATHS.map((d, idx) => (
+              <path
                 key={idx}
                 d={d}
                 stroke="rgba(250,247,240,0.34)"
                 strokeWidth="1.6"
                 strokeLinecap="round"
-                initial={reducedMotion ? false : { pathLength: 0 }}
-                animate={{ pathLength: 1 }}
-                transition={{ duration: 2.3, delay: idx * 0.08, ease: 'easeOut' }}
               />
             ))}
 
             {/* Anatomical Heart Silhouette & Aortic Arch */}
-            <motion.path
+            <path
               d="M168 112 C164 88, 196 82, 202 108 M174 96 L174 78 M186 92 L188 76 M196 98 L202 82 M154 116 C134 118, 126 142, 134 166 C142 192, 166 212, 182 216 C198 212, 214 184, 208 154 C204 134, 188 122, 168 112 Z"
               stroke="#D4B062"
               strokeWidth="2.2"
               strokeLinecap="round"
               strokeLinejoin="round"
-              initial={reducedMotion ? false : { pathLength: 0 }}
-              animate={
-                reducedMotion
-                  ? { pathLength: 1 }
-                  : {
-                      pathLength: 1,
-                      opacity: [0.78, 1, 0.84, 1, 0.78],
-                    }
-              }
-              transition={{
-                pathLength: { duration: 2.5, ease: 'easeOut' },
-                opacity: { duration: 3.6, delay: 2.5, repeat: Infinity, ease: 'easeInOut' },
-              }}
+              className="animate-[loomPulse_3.6s_ease-in-out_infinite]"
             />
 
             {/* Coronary Vessels */}
-            <motion.path
+            <path
               d="M168 134 C162 152, 158 172, 174 198 M164 156 C178 162, 190 172, 196 184"
               stroke="rgba(212,176,98,0.75)"
               strokeWidth="1.4"
               strokeLinecap="round"
-              initial={reducedMotion ? false : { pathLength: 0 }}
-              animate={{ pathLength: 1 }}
-              transition={{ duration: 2.0, delay: 0.7, ease: 'easeOut' }}
             />
           </svg>
-        </motion.div>
+        </div>
       </div>
 
-      {/* Word-by-Word Serif Tagline */}
+      {/* Serif Tagline */}
       <div className="relative z-10 hidden lg:block space-y-3 max-w-md">
         <p className="font-display text-2xl leading-snug text-[#FAF7F0]">
-          {taglineDisplay.map((word, idx) => (
-            <motion.span
-              key={`${word}_${idx}`}
-              initial={reducedMotion ? false : { opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, delay: 0.25 + idx * 0.11, ease: 'easeOut' }}
-              className="inline-block mr-1.5"
-            >
-              {word}
-            </motion.span>
-          ))}
+          Precision anatomical examination, grounded in curated scholarship.
         </p>
         <div className="h-[1px] w-24 bg-[#D4B062]/60" />
         <p className="text-xs text-[#FAF7F0]/70">

@@ -74,10 +74,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
+  const connectionCheckedRef = useRef(false);
+
   useEffect(() => {
     const unsub = onAuthStateChanged(auth, async (user) => {
       setFirebaseUser(user);
       if (user) {
+        if (!connectionCheckedRef.current) {
+          connectionCheckedRef.current = true;
+          void import('@/lib/firestoreDb').then(({ testConnection }) => testConnection());
+        }
         try {
           await syncProfile(user);
         } catch (err) {

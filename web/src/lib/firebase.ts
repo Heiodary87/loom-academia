@@ -59,9 +59,3 @@ export async function apiFetch(input: RequestInfo | URL, init: RequestInit = {})
 
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
-
-if (typeof window !== 'undefined') {
-  window.setTimeout(() => {
-    void import('./firestoreDb').then(({ testConnection }) => testConnection());
-  }, 2000);
-}
