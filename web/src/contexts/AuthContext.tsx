@@ -1,18 +1,29 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import {
-  createUserWithEmailAndPassword,
-  onAuthStateChanged,
-  reload,
-  sendEmailVerification,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signOut,
-  updateProfile,
-  type User,
-} from 'firebase/auth';
-import { auth, googleProvider } from '@/lib/firebase';
+import type { User } from 'firebase/auth';
 import type { UserProfile } from '@shared/types';
+
+const AUTH_HINT_KEY = 'loom_auth_hint';
+
+function readAuthHint(): boolean {
+  try {
+    return typeof window !== 'undefined' && window.localStorage.getItem(AUTH_HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeAuthHint(active: boolean) {
+  try {
+    if (typeof window === 'undefined') return;
+    if (active) {
+      window.localStorage.setItem(AUTH_HINT_KEY, '1');
+    } else {
+      window.localStorage.removeItem(AUTH_HINT_KEY);
+    }
+  } catch {
+    // Ignore storage restrictions
+  }
+}
 
 interface AuthContextValue {
   firebaseUser: User | null;
@@ -39,12 +50,14 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const initialHasHint = useRef(readAuthHint());
   const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [profileError, setProfileError] = useState<string | null>(null);
-  const [authReady, setAuthReady] = useState(false);
+  const [authReady, setAuthReady] = useState(() => !initialHasHint.current);
   const [loadingProfile, setLoadingProfile] = useState(false);
   const pendingExtraRef = useRef<{ displayName?: string; regNumber?: string; yearOfStudy?: string } | null>(null);
+  const connectionCheckedRef = useRef(false);
 
   const syncProfile = useCallback(
     async (user: User, extra?: { displayName?: string; regNumber?: string; yearOfStudy?: string }) => {
@@ -74,34 +87,62 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const connectionCheckedRef = useRef(false);
-
   useEffect(() => {
-    const unsub = onAuthStateChanged(auth, async (user) => {
-      setFirebaseUser(user);
-      if (user) {
-        if (!connectionCheckedRef.current) {
-          connectionCheckedRef.current = true;
-          void import('@/lib/firestoreDb').then(({ testConnection }) => testConnection());
+    let active = true;
+    let unsub: (() => void) | undefined;
+
+    const initListener = async () => {
+      const [{ auth }, { onAuthStateChanged }] = await Promise.all([
+        import('@/lib/firebase'),
+        import('firebase/auth'),
+      ]);
+      if (!active) return;
+
+      unsub = onAuthStateChanged(auth, async (user) => {
+        setFirebaseUser(user);
+        writeAuthHint(Boolean(user));
+        if (user) {
+          if (!connectionCheckedRef.current) {
+            connectionCheckedRef.current = true;
+            void import('@/lib/firestoreDb').then(({ testConnection }) => testConnection());
+          }
+          try {
+            await syncProfile(user);
+          } catch (err) {
+            console.error('Profile sync failed:', err);
+          }
+        } else {
+          setProfile(null);
+          setProfileError(null);
         }
-        try {
-          await syncProfile(user);
-        } catch (err) {
-          console.error('Profile sync failed:', err);
-        }
-      } else {
-        setProfile(null);
-        setProfileError(null);
-      }
-      setAuthReady(true);
-    });
-    return unsub;
+        setAuthReady(true);
+      });
+    };
+
+    const delay = initialHasHint.current ? 0 : 120;
+    const timer = window.setTimeout(() => {
+      void initListener();
+    }, delay);
+
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      unsub?.();
+    };
   }, [syncProfile]);
 
-  const signInEmail = useCallback(async (email: string, password: string) => {
-    const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
-    await syncProfile(cred.user);
-  }, [syncProfile]);
+  const signInEmail = useCallback(
+    async (email: string, password: string) => {
+      const [{ auth }, { signInWithEmailAndPassword }] = await Promise.all([
+        import('@/lib/firebase'),
+        import('firebase/auth'),
+      ]);
+      const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+      writeAuthHint(true);
+      await syncProfile(cred.user);
+    },
+    [syncProfile]
+  );
 
   const registerEmail = useCallback(
     async (params: {
@@ -118,7 +159,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       };
       pendingExtraRef.current = regExtra;
       try {
+        const [{ auth }, { createUserWithEmailAndPassword, updateProfile, sendEmailVerification }] =
+          await Promise.all([import('@/lib/firebase'), import('firebase/auth')]);
         const cred = await createUserWithEmailAndPassword(auth, params.email.trim(), params.password);
+        writeAuthHint(true);
         await updateProfile(cred.user, { displayName: params.displayName.trim() });
         await sendEmailVerification(cred.user);
         await syncProfile(cred.user, regExtra);
@@ -131,20 +175,37 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   );
 
   const signInGoogle = useCallback(async () => {
+    const [{ auth, googleProvider }, { signInWithPopup }] = await Promise.all([
+      import('@/lib/firebase'),
+      import('firebase/auth'),
+    ]);
     const cred = await signInWithPopup(auth, googleProvider);
+    writeAuthHint(true);
     await syncProfile(cred.user);
   }, [syncProfile]);
 
   const resetPassword = useCallback(async (email: string) => {
+    const [{ auth }, { sendPasswordResetEmail }] = await Promise.all([
+      import('@/lib/firebase'),
+      import('firebase/auth'),
+    ]);
     await sendPasswordResetEmail(auth, email.trim());
   }, []);
 
   const resendVerification = useCallback(async () => {
+    const [{ auth }, { sendEmailVerification }] = await Promise.all([
+      import('@/lib/firebase'),
+      import('firebase/auth'),
+    ]);
     if (!auth.currentUser) throw new Error('Not signed in');
     await sendEmailVerification(auth.currentUser);
   }, []);
 
   const refreshSession = useCallback(async () => {
+    const [{ auth }, { reload }] = await Promise.all([
+      import('@/lib/firebase'),
+      import('firebase/auth'),
+    ]);
     if (!auth.currentUser) return;
     await reload(auth.currentUser);
     await auth.currentUser.getIdToken(true);
@@ -153,11 +214,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [syncProfile]);
 
   const retryProfileSync = useCallback(async () => {
+    const { auth } = await import('@/lib/firebase');
     if (!auth.currentUser) return;
     await syncProfile(auth.currentUser);
   }, [syncProfile]);
 
   const logout = useCallback(async () => {
+    const [{ auth }, { signOut }] = await Promise.all([
+      import('@/lib/firebase'),
+      import('firebase/auth'),
+    ]);
+    writeAuthHint(false);
     await signOut(auth);
     setProfile(null);
     setProfileError(null);
