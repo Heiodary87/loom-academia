@@ -115,6 +115,8 @@ export function createApp(options: CreateAppOptions = {}): express.Express {
           frameSrc: ["'self'", 'https://*.firebaseapp.com', 'https://*.google.com'],
           connectSrc: [
             "'self'",
+            'https://fonts.googleapis.com',
+            'https://fonts.gstatic.com',
             'https://*.googleapis.com',
             'https://*.firebaseio.com',
             'https://*.firebaseapp.com',

@@ -70,6 +70,7 @@ describe('Phase 7 Hardening, Security, PWA & A11y Verification', () => {
     expect(csp).toContain("frame-ancestors 'self' https://aistudio.google.com");
     expect(csp).toContain("worker-src 'self' blob:");
     expect(csp).toContain("manifest-src 'self'");
+    expect(csp).toContain('https://fonts.gstatic.com');
 
     const scriptSrcMatch = csp.match(/script-src ([^;]+)/);
     expect(scriptSrcMatch?.[1]).toBeDefined();
