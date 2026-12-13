@@ -2,6 +2,7 @@ import { initializeApp, getApps, getApp } from 'firebase/app';
 import {
   getToken as getFirebaseAppCheckToken,
   initializeAppCheck,
+  ReCaptchaEnterpriseProvider,
   ReCaptchaV3Provider,
   type AppCheck,
 } from 'firebase/app-check';
@@ -19,9 +20,15 @@ function createAppCheckClient(): AppCheck | null {
   ).trim();
   if (!siteKey) return null;
 
+  const providerMode = (import.meta.env.VITE_APP_CHECK_PROVIDER || 'v3').trim().toLowerCase();
+  const provider =
+    providerMode === 'enterprise'
+      ? new ReCaptchaEnterpriseProvider(siteKey)
+      : new ReCaptchaV3Provider(siteKey);
+
   try {
     return initializeAppCheck(app, {
-      provider: new ReCaptchaV3Provider(siteKey),
+      provider,
       isTokenAutoRefreshEnabled: true,
     });
   } catch {
